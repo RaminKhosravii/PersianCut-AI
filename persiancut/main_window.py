@@ -1,0 +1,264 @@
+from __future__ import annotations
+import os, shutil, json, time
+from pathlib import Path
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QDockWidget, QVBoxLayout,
+    QHBoxLayout, QLabel, QPushButton, QListWidget, QTreeWidget, QTreeWidgetItem, QTabWidget,
+    QTextEdit, QTableWidget, QTableWidgetItem, QFileDialog, QFrame, QComboBox,
+    QMessageBox, QToolBar, QHeaderView)
+from .timeline import Timeline
+from .processes import ProcessRunner, Task
+
+STYLE = """
+QMainWindow,QWidget { background:#17181f; color:#e8e7ef; font-family:'Segoe UI'; font-size:9pt; }
+QDockWidget::title { background:#22232d; padding:8px; border:1px solid #343541; }
+QToolBar { background:#20212a; border:0; spacing:8px; padding:6px; }
+QPushButton { background:#292a36; border:1px solid #414252; border-radius:5px; padding:7px 12px; }
+QPushButton:hover { background:#383247; border-color:#9669dc; }
+QListWidget,QTreeWidget,QTextEdit,QTableWidget { background:#111218; border:1px solid #30313c; alternate-background-color:#191a23; }
+QHeaderView::section { background:#252631; color:#c9c7d2; padding:6px; border:0; }
+QTabWidget::pane { border:1px solid #353642; }
+QTabBar::tab { background:#22232c; padding:8px 14px; margin-right:2px; }
+QTabBar::tab:selected { background:#392b50; border-bottom:2px solid #a276e6; }
+QComboBox { background:#242530; padding:6px; border:1px solid #3a3b48; }
+"""
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("PersianCut AI — Professional Editing Workspace")
+        self.resize(1500, 920)
+        self.setMinimumSize(1100, 700)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.media_files = []
+        self.runner = ProcessRunner(self.on_task_update, self.log)
+        self.tasks = {}
+        self.worker = None
+        self._build_ui()
+        self._resource_timer = QTimer(self)
+        self._resource_timer.timeout.connect(self.update_resources)
+        self._resource_timer.start(1500)
+        self.statusBar().showMessage("آماده | موتور تدوین پس از شناسایی FFmpeg فعال می‌شود")
+
+    def _build_ui(self):
+        bar = QToolBar("Main")
+        self.addToolBar(bar)
+        for label, slot in [("پروژه جدید", self.new_project), ("افزودن رسانه", self.import_media),
+                            ("ذخیره پروژه", self.save_project), ("تحلیل رسانه", self.analyze_media),
+                            ("خروجی گرفتن", self.export_dialog)]:
+            action = QAction(label, self)
+            action.triggered.connect(slot)
+            bar.addAction(action)
+        bar.addSeparator()
+        self.profile = QComboBox()
+        self.profile.addItems(["Professional Gaming / Balanced", "Cinematic", "Fast & Lightweight"])
+        bar.addWidget(QLabel("  پروفایل: "))
+        bar.addWidget(self.profile)
+
+        self.media = QTreeWidget()
+        self.media.setHeaderLabels(["نام رسانه", "نوع"])
+        self.media.setColumnWidth(0, 220)
+        self._dock("رسانه و پروژه", self.media, Qt.DockWidgetArea.LeftDockWidgetArea)
+
+        center = QWidget()
+        cv = QVBoxLayout(center)
+        cv.setContentsMargins(4, 4, 4, 4)
+        preview = QFrame()
+        preview.setObjectName("preview")
+        preview.setStyleSheet("QFrame#preview{background:#08090d;border:1px solid #343541;border-radius:5px;}")
+        pv = QVBoxLayout(preview)
+        pv.addStretch()
+        self.preview_label = QLabel("PERSIANCUT AI\n\nبرای شروع، فایل ویدیویی را وارد کن")
+        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_label.setStyleSheet("color:#8f8d9c;font-size:18pt;font-weight:600;")
+        pv.addWidget(self.preview_label)
+        pv.addStretch()
+        controls = QHBoxLayout()
+        for label in ["⏮", "▶", "Ⅱ", "⏭", "00:00:00:00"]:
+            button = QPushButton(label)
+            button.setMaximumWidth(90)
+            controls.addWidget(button)
+        controls.addStretch()
+        controls.addWidget(QLabel("Program Monitor"))
+        cv.addWidget(preview, 5)
+        cv.addLayout(controls)
+        self.timeline = Timeline()
+        cv.addWidget(self.timeline, 2)
+        self.setCentralWidget(center)
+
+        inspector = QTabWidget()
+        general = QWidget()
+        gl = QVBoxLayout(general)
+        gl.addWidget(QLabel("تنظیمات کلیپ انتخاب‌شده"))
+        for label, values in [("سرعت", ["100%", "75%", "50%", "125%", "150%"]),
+                              ("ترکیب", ["Normal", "Screen", "Multiply"]),
+                              ("کیفیت پیش‌نمایش", ["1/4", "1/2", "Full"])]:
+            gl.addWidget(QLabel(label))
+            combo = QComboBox()
+            combo.addItems(values)
+            gl.addWidget(combo)
+        gl.addStretch()
+        effects = QListWidget()
+        effects.addItems(["Color Correction", "Transform", "Fade In / Out", "Sharpen", "Blur", "Audio Gain"])
+        inspector.addTab(general, "اصلی")
+        inspector.addTab(effects, "افکت‌ها")
+        self._dock("کنترل‌ها و افکت‌ها", inspector, Qt.DockWidgetArea.RightDockWidgetArea)
+
+        self.process_table = QTableWidget(0, 6)
+        self.process_table.setHorizontalHeaderLabels(["مرحله", "وضعیت", "پیشرفت", "زمان", "جزئیات", "خطا"])
+        self.process_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.logs = QTextEdit()
+        self.logs.setReadOnly(True)
+        self.logs.setMaximumHeight(125)
+        process_panel = QWidget()
+        pl = QVBoxLayout(process_panel)
+        pl.setContentsMargins(4, 4, 4, 4)
+        pl.addWidget(self.process_table)
+        log_head = QHBoxLayout()
+        log_head.addWidget(QLabel("گزارش زنده"))
+        log_head.addStretch()
+        cancel = QPushButton("توقف پردازش جاری")
+        cancel.clicked.connect(self.runner.cancel)
+        log_head.addWidget(cancel)
+        pl.addLayout(log_head)
+        pl.addWidget(self.logs)
+        self._dock("مرکز پردازش — Process Center", process_panel, Qt.DockWidgetArea.BottomDockWidgetArea)
+        self.resource_label = QLabel("CPU: -- | RAM: -- | FFmpeg: بررسی...")
+        self.statusBar().addPermanentWidget(self.resource_label)
+
+    def _dock(self, title, widget, area):
+        dock = QDockWidget(title, self)
+        dock.setWidget(widget)
+        dock.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
+        self.addDockWidget(area, dock)
+        return dock
+
+    def log(self, message):
+        self.logs.append(f"[{time.strftime('%H:%M:%S')}] {message}")
+
+    def on_task_update(self, task: Task):
+        key = task.name
+        if key not in self.tasks:
+            row = self.process_table.rowCount()
+            self.process_table.insertRow(row)
+            self.tasks[key] = row
+        row = self.tasks[key]
+        values = [task.name, task.status, f"{task.progress:.1f}%",
+                  f"{task.elapsed:.1f}s", task.detail, task.error]
+        for col, value in enumerate(values):
+            self.process_table.setItem(row, col, QTableWidgetItem(str(value)))
+
+    def update_resources(self):
+        try:
+            import psutil
+            cpu = psutil.cpu_percent()
+            mem = psutil.virtual_memory()
+            self.resource_label.setText(
+                f"CPU: {cpu:.0f}% | RAM: {mem.percent:.0f}% ({mem.used/1024**3:.1f} GB) | "
+                f"FFmpeg: {'OK' if shutil.which('ffmpeg') else 'Missing'}"
+            )
+        except Exception:
+            self.resource_label.setText(
+                f"FFmpeg: {'OK' if shutil.which('ffmpeg') else 'Missing'} | psutil نصب نیست"
+            )
+
+    def import_media(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "افزودن فایل رسانه", str(Path.home()),
+            "Media (*.mp4 *.mkv *.mov *.avi *.mp3 *.wav *.m4a);;All files (*.*)"
+        )
+        for path in paths:
+            if path not in self.media_files:
+                self.media_files.append(path)
+                item = QTreeWidgetItem([Path(path).name, Path(path).suffix.upper().lstrip(".")])
+                item.setData(0, Qt.ItemDataRole.UserRole, path)
+                self.media.addTopLevelItem(item)
+                self.timeline.add_clip(Path(path).stem[:20], 0, 0, 12)
+                self.log(f"Imported: {path}")
+        if paths:
+            self.preview_label.setText(Path(paths[0]).name + "\n\nPreview playback integration is pending.")
+
+    def new_project(self):
+        self.media.clear()
+        self.media_files.clear()
+        self.timeline.clips.clear()
+        self.timeline.update()
+        self.log("New project created.")
+
+    def save_project(self):
+        path, _ = QFileDialog.getSaveFileName(self, "ذخیره پروژه", "", "PersianCut Project (*.pcut)")
+        if not path:
+            return
+        data = {"version": "0.2.0", "media": self.media_files,
+                "clips": self.timeline.clips, "profile": self.profile.currentText()}
+        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.log(f"Project saved: {path}")
+
+    def analyze_media(self):
+        if not self.media_files:
+            QMessageBox.information(self, "رسانه‌ای وجود ندارد", "ابتدا یک ویدیو وارد کن.")
+            return
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            QMessageBox.warning(self, "FFmpeg پیدا نشد", "برای تحلیل و رندر باید FFmpeg نصب یا همراه برنامه بسته‌بندی شود.")
+            return
+        source = self.media_files[0]
+        command = [ffmpeg, "-hide_banner", "-i", source, "-progress", "pipe:1", "-f", "null", "-"]
+        self.log("Decode-check task queued. Full scene/audio analysis is not connected.")
+        from PySide6.QtCore import QThread, Signal
+        class Worker(QThread):
+            updated = Signal(object)
+            logged = Signal(str)
+            def run(worker):
+                runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
+                runner.run("Media Probe / Decode Check", command, 0)
+        self.worker = Worker()
+        self.worker.updated.connect(self.on_task_update)
+        self.worker.logged.connect(self.log)
+        self.worker.start()
+
+    def export_dialog(self):
+        if not self.media_files:
+            QMessageBox.information(self, "خروجی", "ابتدا رسانه وارد کن.")
+            return
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "خروجی ویدیو", str(Path.home() / "PersianCut_Output.mkv"),
+            "Matroska (*.mkv);;MP4 (*.mp4)"
+        )
+        if not destination:
+            return
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            QMessageBox.warning(self, "FFmpeg پیدا نشد", "FFmpeg نصب نیست.")
+            return
+        source = self.media_files[0]
+        command = [ffmpeg, "-y", "-hide_banner", "-i", source, "-c:v", "libx264",
+                   "-preset", "veryfast", "-crf", "18", "-c:a", "aac",
+                   "-progress", "pipe:1", destination]
+        from PySide6.QtCore import QThread, Signal
+        class Worker(QThread):
+            updated = Signal(object)
+            logged = Signal(str)
+            def run(worker):
+                runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
+                runner.run("Single-source Transcode Export", command, 0)
+        self.worker = Worker()
+        self.worker.updated.connect(self.on_task_update)
+        self.worker.logged.connect(self.log)
+        self.worker.start()
+
+    def closeEvent(self, event):
+        if self.worker and self.worker.isRunning():
+            QMessageBox.warning(self, "پردازش فعال", "ابتدا پردازش جاری را متوقف کن.")
+            event.ignore()
+        else:
+            event.accept()
+
+def main():
+    app = QApplication([])
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLE)
+    window = MainWindow()
+    window.show()
+    app.exec()
