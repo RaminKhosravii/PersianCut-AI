@@ -40,7 +40,7 @@ class ProcessRunner:
                 line = line.rstrip()
                 if line:
                     self.task.detail = line
-                    m = re.search(r"out_time_ms=(\\d+)", line)
+                                        m = re.search("out_time_ms=([0-9]+)", line)
                     if m and duration > 0:
                         self.task.progress = min(99.0, int(m.group(1))/1_000_000/duration*100)
                     if line.startswith("progress=") and line.endswith("end"):
