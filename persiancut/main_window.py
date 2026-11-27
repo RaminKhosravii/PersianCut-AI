@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
         log_head.addWidget(QLabel("گزارش زنده"))
         log_head.addStretch()
         cancel = QPushButton("توقف پردازش جاری")
-        cancel.clicked.connect(self.runner.cancel)
+        cancel.clicked.connect(self.cancel_active_process)
         log_head.addWidget(cancel)
         pl.addLayout(log_head)
         pl.addWidget(self.logs)
@@ -148,6 +148,13 @@ class MainWindow(QMainWindow):
                   f"{task.elapsed:.1f}s", task.detail, task.error]
         for col, value in enumerate(values):
             self.process_table.setItem(row, col, QTableWidgetItem(str(value)))
+
+    def cancel_active_process(self):
+        active = getattr(self.worker, "runner", None) if self.worker else None
+        if active is not None:
+            active.cancel()
+        else:
+            self.runner.cancel()
 
     def update_resources(self):
         try:
@@ -211,8 +218,8 @@ class MainWindow(QMainWindow):
             updated = Signal(object)
             logged = Signal(str)
             def run(worker):
-                runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
-                runner.run("Media Probe / Decode Check", command, 0)
+                worker.runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
+                worker.runner.run("Media Probe / Decode Check", command, 0)
         self.worker = Worker()
         self.worker.updated.connect(self.on_task_update)
         self.worker.logged.connect(self.log)
