@@ -248,8 +248,8 @@ class MainWindow(QMainWindow):
             updated = Signal(object)
             logged = Signal(str)
             def run(worker):
-                runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
-                runner.run("Single-source Transcode Export", command, 0)
+                worker.runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
+                worker.runner.run("Single-source Transcode Export", command, 0)
         self.worker = Worker()
         self.worker.updated.connect(self.on_task_update)
         self.worker.logged.connect(self.log)
