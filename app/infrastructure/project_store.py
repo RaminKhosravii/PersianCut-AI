@@ -7,6 +7,7 @@ payload has been flushed successfully.
 from __future__ import annotations
 
 from dataclasses import asdict
+from fractions import Fraction
 import json
 import os
 from pathlib import Path
@@ -144,7 +145,7 @@ class ProjectSerializer:
                         start_frame=clip_data["start_frame"], duration_frames=clip_data["duration_frames"],
                         source_in_frame=clip_data.get("source_in_frame", 0),
                         enabled=clip_data.get("enabled", True),
-                        playback_rate=__import__("fractions").Fraction(
+                        playback_rate=Fraction(
                             _integer(rate[0], "playback_rate numerator"),
                             _integer(rate[1], "playback_rate denominator"),
                         ),
