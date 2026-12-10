@@ -58,6 +58,29 @@ class ProjectStoreTests(unittest.TestCase):
             with self.assertRaises(ProjectFileError):
                 ProjectFileStore().save(self.make_project(), Path(directory) / "project.exe")
 
+    def test_migrates_legacy_ui_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            media_path = str(Path(directory) / "gameplay.mp4")
+            legacy = {
+                "version": "0.2.0", "media": [media_path],
+                "clips": [{"name": "gameplay", "track": 0, "start": 2, "duration": 5}],
+                "profile": "Professional Gaming / Balanced",
+            }
+            restored = ProjectSerializer.from_dict(legacy)
+            clip = restored.tracks[0].clips[0]
+            self.assertEqual(clip.start_frame, 60)
+            self.assertEqual(clip.duration_frames, 150)
+
+    def test_legacy_migration_rejects_ambiguous_media_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = {
+                "version": "0.2.0",
+                "media": [str(Path(directory) / "a" / "same.mp4"), str(Path(directory) / "b" / "same.mp4")],
+                "clips": [{"name": "same", "track": 0, "start": 0, "duration": 2}],
+            }
+            with self.assertRaises(ProjectFileError):
+                ProjectSerializer.from_dict(legacy)
+
 
 if __name__ == "__main__":
     unittest.main()
