@@ -26,7 +26,7 @@ The application is being developed with **Python, PySide6, and FFmpeg**, with an
 - **Desktop interface:** PySide6-based multi-panel application with a dark theme and right-to-left layout direction.
 - **Media import:** add common video and audio files to the project media panel.
 - **Initial timeline layout:** visual lanes for video, memes/overlays, sound effects, subtitles, and music.
-- **Project persistence:** save the current media list, basic timeline clip data, and selected profile to a `.pcut` project file.
+- **Project persistence:** save and reopen media references and basic timeline clip positions in a versioned `.pcut` file; legacy 0.2.0 project files are migrated when their media references are unambiguous.
 - **Process Center foundation:** task status, elapsed time, progress field, process details, and a live log panel.
 - **System monitoring:** display CPU and memory usage when `psutil` is available.
 - **FFmpeg integration:** perform a basic media decode check and transcode the first imported source to H.264/AAC in an MKV or MP4 container.
@@ -139,7 +139,7 @@ Compile all Python modules:
 python -m compileall -q .
 ```
 
-The automated suite includes initial unit tests for the pure-Python domain core and FFmpeg metadata parsing. It does not yet establish that full rendering, GUI integration, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
+The automated suite covers domain validation, timeline operations, project serialization and migration, bounded history, the UI/domain bridge, and FFmpeg metadata parsing. It does not establish that full rendering, interactive timeline editing, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
 
 ## Project structure
 
