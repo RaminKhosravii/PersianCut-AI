@@ -71,7 +71,7 @@ Only the interface and a limited subset of the media-process foundation are pres
 
 - Windows 10 or Windows 11, 64-bit
 - Python 3.11 or newer
-- FFmpeg installed and available on PATH
+- FFmpeg and FFprobe installed and available on PATH
 - Python dependencies from requirements.txt
 - 8 GB RAM is the current target baseline; performance depends on source resolution, codecs, and storage speed.
 
@@ -111,7 +111,7 @@ pip install -r requirements.txt
 
 ### 4. Install FFmpeg
 
-Install a Windows FFmpeg build and add its bin directory to the system PATH. Open a new terminal and verify:
+Install a Windows FFmpeg build and add its `bin` directory to the system PATH. FFmpeg and FFprobe are external command-line tools; no `ffmpeg-python` package is required. See the Persian setup guide [راهنمای نصب FFmpeg](docs/FFMPEG_SETUP_FA.md). Open a new terminal and verify:
 
 ```powershell
 ffmpeg -version
@@ -139,7 +139,7 @@ Compile all Python modules:
 python -m compileall -q .
 ```
 
-The current automated test suite is intentionally small. It checks Python syntax; it does not establish that the full GUI, FFmpeg workflows, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
+The automated suite includes initial unit tests for the pure-Python domain core and FFmpeg metadata parsing. It does not yet establish that full rendering, GUI integration, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
 
 ## Project structure
 
