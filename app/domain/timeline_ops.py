@@ -2,6 +2,7 @@
 from dataclasses import replace
 from uuid import uuid4
 from .errors import EntityNotFoundError, LockedTrackError, ValidationError
+from .media import AssetKind
 from .project import Project
 from .timeline import Clip, Track
 
@@ -16,6 +17,9 @@ def add_clip(project: Project, track_id: str, asset_id: str, start_frame: int, s
     if track_index is None: raise EntityNotFoundError(f"Track not found: {track_id}")
     if not any(a.id == asset_id for a in project.media_assets): raise EntityNotFoundError(f"Asset not found: {asset_id}")
     track = project.tracks[track_index]
+    asset = next(a for a in project.media_assets if a.id == asset_id)
+    if (asset.kind is AssetKind.AUDIO) != (track.kind.value == "audio"):
+        raise ValidationError("Audio media must use audio tracks; video/image media must use non-audio tracks")
     if track.locked: raise LockedTrackError(f"Track is locked: {track_id}")
     clip = Clip(str(uuid4()), asset_id, start_frame, duration_frames, source_in_frame)
     updated_track = replace(track, clips=tuple(sorted((*track.clips, clip), key=lambda c: (c.start_frame, c.id))))
@@ -27,6 +31,9 @@ def move_clip(project: Project, clip_id: str, target_track_id: str, new_start_fr
     target_index = next((i for i, t in enumerate(project.tracks) if t.id == target_track_id), None)
     if target_index is None: raise EntityNotFoundError(f"Track not found: {target_track_id}")
     source, target = project.tracks[source_index], project.tracks[target_index]
+    asset = next(a for a in project.media_assets if a.id == clip.asset_id)
+    if (asset.kind is AssetKind.AUDIO) != (target.kind.value == "audio"):
+        raise ValidationError("Cannot move media to an incompatible track kind")
     if source.locked or target.locked: raise LockedTrackError("Source or destination track is locked")
     if isinstance(new_start_frame, bool) or not isinstance(new_start_frame, int) or new_start_frame < 0:
         raise ValidationError("new_start_frame must be a non-negative integer")
