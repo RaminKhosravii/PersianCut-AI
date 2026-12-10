@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from .errors import ValidationError
-from .media import MediaAsset, validate_uuid
+from .media import AssetKind, MediaAsset, validate_uuid
 from .timebase import Timebase
 from .timeline import Track, TrackKind
 
@@ -25,7 +25,10 @@ class ProjectProfile:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0: raise ValidationError(f"{name} must be positive")
         if isinstance(self.video_crf, bool) or not isinstance(self.video_crf, int) or not 0 <= self.video_crf <= 51: raise ValidationError("video_crf must be 0..51")
-        if not self.video_codec or not self.audio_codec or not self.video_preset or not self.pixel_format: raise ValidationError("Codec, preset, and pixel format cannot be empty")
+        for name in ("video_codec", "video_preset", "audio_codec", "pixel_format"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValidationError(f"{name} must be a non-empty string")
 
 @dataclass(frozen=True, slots=True)
 class Project:
@@ -42,6 +45,16 @@ class Project:
     def __post_init__(self) -> None:
         validate_uuid(self.id, "project.id")
         if not isinstance(self.name, str) or not self.name.strip(): raise ValidationError("project.name cannot be empty")
+        for field_name in ("created_at", "updated_at"):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValidationError(f"{field_name} must be a non-empty ISO-8601 timestamp")
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValidationError(f"{field_name} must be a valid ISO-8601 timestamp") from exc
+            if parsed.tzinfo is None:
+                raise ValidationError(f"{field_name} must include a timezone")
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version < 1: raise ValidationError("schema_version must be positive")
         if not isinstance(self.profile, ProjectProfile) or not isinstance(self.timebase, Timebase): raise ValidationError("Invalid project profile or timebase")
         if (self.profile.frame_rate_num, self.profile.frame_rate_den) != (self.timebase.frame_rate_num, self.timebase.frame_rate_den):
@@ -61,5 +74,9 @@ class Project:
                 all_clip_ids.add(clip.id)
                 if clip.asset_id not in known_assets: raise ValidationError(f"Clip references unknown asset: {clip.asset_id}")
                 asset = next(a for a in self.media_assets if a.id == clip.asset_id)
+                if asset.kind is AssetKind.AUDIO and track.kind is not TrackKind.AUDIO:
+                    raise ValidationError(f"Audio asset must be placed on an audio track: {clip.id}")
+                if asset.kind is not AssetKind.AUDIO and track.kind is TrackKind.AUDIO:
+                    raise ValidationError(f"Non-audio asset cannot be placed on an audio track: {clip.id}")
                 if asset.duration_frames is not None and clip.source_end_frame > asset.duration_frames:
                     raise ValidationError(f"Clip exceeds source duration: {clip.id}")
