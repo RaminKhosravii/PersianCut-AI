@@ -47,4 +47,18 @@ class TimelineTests(unittest.TestCase):
         project = Project(self.project_id, "Test", ProjectProfile(), Timebase(), self.project.media_assets, (locked,))
         with self.assertRaises(LockedTrackError): add_clip(project, self.track_id, self.asset_id, 0, 0, 20)
 
+    def test_audio_asset_cannot_be_added_to_video_track(self):
+        audio = MediaAsset(str(uuid4()), "voice.wav", AssetKind.AUDIO)
+        project = Project(self.project_id, "Test", ProjectProfile(), Timebase(), (audio,), self.project.tracks)
+        with self.assertRaises(ValidationError):
+            add_clip(project, self.track_id, audio.id, 0, 0, 20)
+
+    def test_project_rejects_timezone_naive_timestamps(self):
+        with self.assertRaises(ValidationError):
+            Project(self.project_id, "Test", created_at="2026-12-10T10:00:00")
+
+    def test_media_asset_rejects_zero_duration(self):
+        with self.assertRaises(ValidationError):
+            MediaAsset(str(uuid4()), "empty.mp4", AssetKind.VIDEO, duration_frames=0)
+
 if __name__ == "__main__": unittest.main()
