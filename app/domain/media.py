@@ -42,13 +42,19 @@ class MediaAsset:
         if not isinstance(self.availability, AssetAvailability): raise ValidationError("asset.availability must be AssetAvailability")
         for name in ("duration_frames", "width", "height", "size_bytes"):
             value = getattr(self, name)
-            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
-                raise ValidationError(f"{name} must be a non-negative integer or None")
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < (1 if name == "duration_frames" else 0)):
+                raise ValidationError(f"{name} must be a {'positive' if name == 'duration_frames' else 'non-negative'} integer or None")
         for name in ("frame_rate_num", "frame_rate_den"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
                 raise ValidationError(f"{name} must be a positive integer or None")
         if (self.frame_rate_num is None) != (self.frame_rate_den is None):
             raise ValidationError("Both source frame-rate values must be provided together")
+        if (self.width is None) != (self.height is None):
+            raise ValidationError("Both media dimensions must be provided together")
         if self.kind is AssetKind.AUDIO and (self.width is not None or self.height is not None):
             raise ValidationError("Audio assets cannot declare video dimensions")
+        for name in ("video_codec", "audio_codec"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValidationError(f"{name} must be a non-empty string or None")
