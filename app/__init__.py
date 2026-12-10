@@ -1,0 +1,1 @@
+"""PersianCut AI application package."""
