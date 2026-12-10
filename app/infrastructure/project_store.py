@@ -104,9 +104,57 @@ class ProjectSerializer:
             },
         }
 
+
+    @staticmethod
+    def _migrate_legacy_ui_project(root: dict[str, Any]) -> Project:
+        """Migrate the previous UI's 0.2.0 JSON layout into the domain model."""
+        from app.application.ui_project_bridge import project_from_timeline_state
+
+        media = root.get("media")
+        clips = root.get("clips")
+        if not isinstance(media, list) or any(not isinstance(path, str) for path in media):
+            raise ProjectFileError("Legacy project media must be a list of paths")
+        if not isinstance(clips, list):
+            raise ProjectFileError("Legacy project clips must be a list")
+        names: dict[str, list[str]] = {}
+        for path in media:
+            key = Path(path).stem[:20]
+            names.setdefault(key, []).append(path)
+        migrated_clips: list[dict[str, Any]] = []
+        for raw in clips:
+            item = _mapping(raw, "legacy clip")
+            source_path = item.get("asset_path")
+            if source_path is None:
+                matches = names.get(item.get("name"), [])
+                if len(matches) != 1:
+                    raise ProjectFileError(
+                        "Cannot safely relink a legacy clip because its media name is missing or ambiguous"
+                    )
+                source_path = matches[0]
+            migrated_clips.append({
+                "id": item.get("id"),
+                "asset_path": source_path,
+                "track": item.get("track", 0),
+                "start": item.get("start", 0),
+                "duration": item.get("duration", 0),
+            })
+        try:
+            return project_from_timeline_state(
+                name=str(root.get("name") or "Imported Project"),
+                media_paths=media,
+                clips=migrated_clips,
+                project_id=root.get("project_id"),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProjectFileError(f"Could not migrate legacy project: {exc}") from exc
+
     @staticmethod
     def from_dict(payload: Any) -> Project:
         root = _mapping(payload, "root")
+        if "file_version" not in root:
+            if root.get("version") == "0.2.0":
+                return ProjectSerializer._migrate_legacy_ui_project(root)
+            raise ProjectFileError("Missing or unsupported project file version")
         version = _integer(root.get("file_version"), "file_version")
         if version != CURRENT_FILE_VERSION:
             raise ProjectFileError(f"Unsupported project file version: {version}")
