@@ -10,9 +10,9 @@ from app.domain.timeline import Clip, Track, TrackKind
 from app.domain.timeline_ops import add_clip, move_clip, split_clip, trim_clip_end
 
 class TimebaseTests(unittest.TestCase):
-    def test_ntsc_frame_time_is_exact(self):
+    def test_ntsc_frame_time_is_exact(self):  # 30000 frames at 30000/1001 fps = 1001 seconds
         tb = Timebase(30000, 1001)
-        self.assertEqual(tb.frame_to_seconds(30000), Fraction(1001, 1000))
+        self.assertEqual(tb.frame_to_seconds(30000), Fraction(1001, 1))
     def test_float_time_is_rejected(self):
         with self.assertRaises(ValidationError): Timebase().seconds_to_frame(0.1)
 
