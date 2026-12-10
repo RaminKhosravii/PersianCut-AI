@@ -26,7 +26,7 @@ The application is being developed with **Python, PySide6, and FFmpeg**, with an
 - **Desktop interface:** PySide6-based multi-panel application with a dark theme and right-to-left layout direction.
 - **Media import:** add common video and audio files to the project media panel.
 - **Initial timeline layout:** visual lanes for video, memes/overlays, sound effects, subtitles, and music.
-- **Project persistence:** save the current media list, basic timeline clip data, and selected profile to a `.pcut` project file.
+- **Project persistence:** save and reopen media references and basic timeline clip positions in a versioned `.pcut` file; legacy 0.2.0 project files are migrated when their media references are unambiguous.
 - **Process Center foundation:** task status, elapsed time, progress field, process details, and a live log panel.
 - **System monitoring:** display CPU and memory usage when `psutil` is available.
 - **FFmpeg integration:** perform a basic media decode check and transcode the first imported source to H.264/AAC in an MKV or MP4 container.
@@ -71,7 +71,7 @@ Only the interface and a limited subset of the media-process foundation are pres
 
 - Windows 10 or Windows 11, 64-bit
 - Python 3.11 or newer
-- FFmpeg installed and available on PATH
+- FFmpeg and FFprobe installed and available on PATH
 - Python dependencies from requirements.txt
 - 8 GB RAM is the current target baseline; performance depends on source resolution, codecs, and storage speed.
 
@@ -111,7 +111,7 @@ pip install -r requirements.txt
 
 ### 4. Install FFmpeg
 
-Install a Windows FFmpeg build and add its bin directory to the system PATH. Open a new terminal and verify:
+Install a Windows FFmpeg build and add its `bin` directory to the system PATH. FFmpeg and FFprobe are external command-line tools; no `ffmpeg-python` package is required. See the Persian setup guide [راهنمای نصب FFmpeg](docs/FFMPEG_SETUP_FA.md). Open a new terminal and verify:
 
 ```powershell
 ffmpeg -version
@@ -139,7 +139,7 @@ Compile all Python modules:
 python -m compileall -q .
 ```
 
-The current automated test suite is intentionally small. It checks Python syntax; it does not establish that the full GUI, FFmpeg workflows, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
+The automated suite covers domain validation, timeline operations, project serialization and migration, bounded history, the UI/domain bridge, and FFmpeg metadata parsing. It does not establish that full rendering, interactive timeline editing, or Windows packaging are production-ready. Manual Windows testing and broader integration tests are still required.
 
 ## Project structure
 

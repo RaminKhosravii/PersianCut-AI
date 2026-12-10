@@ -9,6 +9,9 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QDockWidget, 
     QMessageBox, QToolBar, QHeaderView)
 from .timeline import Timeline
 from .processes import ProcessRunner, Task
+from uuid import uuid4
+from app.infrastructure.project_store import ProjectFileStore
+from app.application.ui_project_bridge import project_from_timeline_state, timeline_state_from_project
 
 STYLE = """
 QMainWindow,QWidget { background:#17181f; color:#e8e7ef; font-family:'Segoe UI'; font-size:9pt; }
@@ -32,6 +35,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1100, 700)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.media_files = []
+        self.project_id = str(uuid4())
+        self.project_store = ProjectFileStore()
+        self.project_path = None
         self.runner = ProcessRunner(self.on_task_update, self.log)
         self.tasks = {}
         self.worker = None
@@ -44,8 +50,8 @@ class MainWindow(QMainWindow):
     def _build_ui(self):
         bar = QToolBar("Main")
         self.addToolBar(bar)
-        for label, slot in [("پروژه جدید", self.new_project), ("افزودن رسانه", self.import_media),
-                            ("ذخیره پروژه", self.save_project), ("تحلیل رسانه", self.analyze_media),
+        for label, slot in [("پروژه جدید", self.new_project), ("باز کردن پروژه", self.open_project),
+                            ("افزودن رسانه", self.import_media), ("ذخیره پروژه", self.save_project), ("تحلیل رسانه", self.analyze_media),
                             ("خروجی گرفتن", self.export_dialog)]:
             action = QAction(label, self)
             action.triggered.connect(slot)
@@ -173,7 +179,7 @@ class MainWindow(QMainWindow):
     def import_media(self):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "افزودن فایل رسانه", str(Path.home()),
-            "Media (*.mp4 *.mkv *.mov *.avi *.mp3 *.wav *.m4a);;All files (*.*)"
+            "Media (*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp *.bmp);;All files (*.*)"
         )
         for path in paths:
             if path not in self.media_files:
@@ -181,7 +187,11 @@ class MainWindow(QMainWindow):
                 item = QTreeWidgetItem([Path(path).name, Path(path).suffix.upper().lstrip(".")])
                 item.setData(0, Qt.ItemDataRole.UserRole, path)
                 self.media.addTopLevelItem(item)
-                self.timeline.add_clip(Path(path).stem[:20], 0, 0, 12)
+                suffix = Path(path).suffix.lower()
+                track_index = 2 if suffix in {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"} else (
+                    1 if suffix in {".png", ".jpg", ".jpeg", ".webp", ".bmp"} else 0
+                )
+                self.timeline.add_clip(Path(path).stem[:20], track_index, 0, 12, path)
                 self.log(f"Imported: {path}")
         if paths:
             self.preview_label.setText(Path(paths[0]).name + "\n\nPreview playback integration is pending.")
@@ -191,16 +201,60 @@ class MainWindow(QMainWindow):
         self.media_files.clear()
         self.timeline.clips.clear()
         self.timeline.update()
+        self.project_id = str(uuid4())
+        self.project_path = None
         self.log("New project created.")
 
     def save_project(self):
-        path, _ = QFileDialog.getSaveFileName(self, "ذخیره پروژه", "", "PersianCut Project (*.pcut)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "ذخیره پروژه", self.project_path or str(Path.home() / "Untitled.pcut"),
+            "PersianCut Project (*.pcut)"
+        )
         if not path:
             return
-        data = {"version": "0.2.0", "media": self.media_files,
-                "clips": self.timeline.clips, "profile": self.profile.currentText()}
-        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        self.log(f"Project saved: {path}")
+        if not Path(path).suffix:
+            path += ".pcut"
+        try:
+            project = project_from_timeline_state(
+                name=Path(path).stem, media_paths=self.media_files,
+                clips=self.timeline.clips, project_id=self.project_id,
+            )
+            saved_path = self.project_store.save(project, path)
+            self.project_id = project.id
+            self.project_path = str(saved_path)
+            self.log(f"Project saved atomically: {saved_path}")
+            self.statusBar().showMessage(f"پروژه ذخیره شد: {saved_path}", 5000)
+        except (ValueError, OSError) as exc:
+            QMessageBox.critical(self, "خطا در ذخیره پروژه", str(exc))
+
+    def open_project(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "باز کردن پروژه", str(Path.home()),
+            "PersianCut Project (*.pcut *.json)"
+        )
+        if not path:
+            return
+        try:
+            project = self.project_store.load(path)
+            media_paths, clips = timeline_state_from_project(project)
+            self.media.clear()
+            self.timeline.clips = clips
+            self.media_files = media_paths
+            for media_path in media_paths:
+                suffix = Path(media_path).suffix.upper().lstrip(".")
+                item = QTreeWidgetItem([Path(media_path).name, suffix])
+                item.setData(0, Qt.ItemDataRole.UserRole, media_path)
+                self.media.addTopLevelItem(item)
+            self.project_id = project.id
+            self.project_path = str(Path(path).resolve())
+            self.timeline.update()
+            self.preview_label.setText(
+                f"{project.name}\\n\\nپروژه بارگذاری شد؛ برای پیش‌نمایش باید موتور پخش متصل شود."
+            )
+            self.log(f"Project loaded: {self.project_path}")
+            self.statusBar().showMessage(f"پروژه بارگذاری شد: {self.project_path}", 5000)
+        except (ValueError, OSError) as exc:
+            QMessageBox.critical(self, "خطا در باز کردن پروژه", str(exc))
 
     def analyze_media(self):
         if not self.media_files:
