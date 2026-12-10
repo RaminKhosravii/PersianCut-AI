@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from .errors import ValidationError
-from .media import MediaAsset
+from .media import MediaAsset, validate_uuid
 from .timebase import Timebase
 from .timeline import Track, TrackKind
 
@@ -40,7 +40,6 @@ class Project:
     updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def __post_init__(self) -> None:
-        from .media import validate_uuid
         validate_uuid(self.id, "project.id")
         if not isinstance(self.name, str) or not self.name.strip(): raise ValidationError("project.name cannot be empty")
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version < 1: raise ValidationError("schema_version must be positive")
@@ -64,5 +63,3 @@ class Project:
                 asset = next(a for a in self.media_assets if a.id == clip.asset_id)
                 if asset.duration_frames is not None and clip.source_end_frame > asset.duration_frames:
                     raise ValidationError(f"Clip exceeds source duration: {clip.id}")
-                if track.kind is TrackKind.AUDIO and asset.kind is AssetKind.VIDEO:
-                    pass
