@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
 from PySide6.QtWidgets import QWidget
+from uuid import uuid4
 
 class Timeline(QWidget):
     TRACKS = [("VIDEO", "#7654bd"), ("MEMES", "#a56bd4"), ("SFX", "#348f9a"),
@@ -15,10 +16,10 @@ class Timeline(QWidget):
         self.selected = None
         self.setToolTip("Timeline preview: clip editing interactions are planned for a later release.")
 
-    def add_clip(self, name, track=0, start=0, duration=10):
+    def add_clip(self, name, track=0, start=0, duration=10, asset_path=None):
         if not 0 <= track < len(self.TRACKS):
             raise ValueError("Invalid timeline track")
-        self.clips.append({"name": name, "track": track, "start": start, "duration": duration})
+        self.clips.append({"id": str(uuid4()), "name": name, "asset_path": asset_path, "track": track, "start": start, "duration": duration})
         self.update()
 
     def paintEvent(self, event):
