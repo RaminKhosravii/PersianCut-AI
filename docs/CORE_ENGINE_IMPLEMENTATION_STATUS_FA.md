@@ -17,8 +17,9 @@
 
 ## محدودیت‌های مهم فعلی
 
-- ProjectFileStore و ProjectHistory در لایه‌های زیرساخت/کاربرد آماده‌اند، اما هنوز به رابط گرافیکی قدیمی متصل نشده‌اند.
-- رابط فعلی هنوز از مدل ساده timeline دیکشنری‌محور و ذخیره قدیمی استفاده می‌کند؛ بنابراین نباید فرض کرد ذخیره‌سازی جدید از داخل UI در دسترس است.
+- ProjectFileStore به دکمه‌های Open/Save رابط PySide6 متصل شده و وضعیت فعلی Timeline از طریق bridge مستقل از Qt به مدل دامنه تبدیل می‌شود.
+- ProjectHistory در لایه کاربرد آماده است، اما هنوز به فرمان‌های Undo/Redo رابط گرافیکی متصل نشده است.
+- Timeline UI همچنان از مدل نمایشی ساده استفاده می‌کند؛ ذخیره و بارگذاری از طریق bridge به مدل دامنه و قالب نسخه‌دار .pcut انجام می‌شود.
 - Timeline UI فعلی عمدتاً visualization است؛ drag/trim/split و هماهنگی آن با مدل دامنه هنوز کامل نیست.
 - دکمه Export در UI فعلی یک فایل ورودی را transcode می‌کند و timeline چندترکه را render نمی‌کند.
 - Preview decoder/player و هماهنگی frame-accurate بین Preview و Export پیاده‌سازی نشده‌اند.
@@ -30,7 +31,7 @@
 - مدل جامع timestamp برای رسانه‌های VFR و تبدیل frame منبع به timestamp واقعی.
 - مدیریت کامل process tree در Windows و تست integration واقعی روی سیستم هدف.
 - تست با فایل‌های رسانه‌ای متنوع و ارزیابی مصرف RAM/CPU.
-- اتصال UI به domain/application و جایگزینی ذخیره‌سازی قدیمی.
+- اتصال Undo/Redo به فرمان‌های رابط و مدیریت dirty state.
 
 ## قاعده ادغام
 
