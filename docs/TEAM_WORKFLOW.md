@@ -1,34 +1,58 @@
 # PersianCut AI — Team Development Workflow
 
-This document defines how the six-person team works in parallel during the 20-day implementation cycle.
+این سند شیوه همکاری تیم شش‌نفره را مشخص می‌کند. زبان ارتباط و مستندات داخلی می‌تواند فارسی باشد؛ نام شناسه‌ها و قراردادهای کد انگلیسی باقی می‌ماند.
 
-## Team ownership
+## مالکیت نقش‌ها
 
-| Role | Primary ownership | Main paths |
+| نقش | مسئولیت اصلی | مسیرهای کاری |
 |---|---|---|
-| Project Manager / Technical Lead | Architecture, contracts, prioritization, PR review, integration decisions, final acceptance | Shared contracts and repository governance |
-| UI Developer | PySide6 application shell, media bin, preview UI, inspector, timeline presentation, RTL/theme | `app/ui/` |
-| Media Engine Developer | FFmpeg/FFprobe adapters, probing, media operations, compositing, rendering, progress/cancel | `app/engine/` |
-| Timeline & Project Developer | Track/clip/project models, editing operations, persistence, undo/redo | `app/timeline/` |
-| AI Developer | Optional local analysis, subtitles, silence/scene analysis, suggestion schemas | `app/ai/` |
-| QA / Integration / Release Engineer | Tests, CI, integration verification, performance checks, packaging and installer | `tests/`, `scripts/release/`, CI |
+| مدیر پروژه / سرپرست فنی | معماری کلان، مالکیت هسته، قراردادهای API، منطق یکپارچه‌سازی تایم‌لاین و Render Plan، بازبینی و پذیرش نهایی | `docs/`, `app/domain/`, `app/application/` و تغییرات حساس |
+| توسعه‌دهنده رابط کاربری | پوسته PySide6، پنل رسانه، رابط پیش‌نمایش، Inspector، نمایش تایم‌لاین، RTL و پوسته بصری | `app/ui/` |
+| توسعه‌دهنده موتور رسانه | آداپترهای FFmpeg/FFprobe، استخراج metadata، عملیات رسانه، اجرای Render Plan، progress و cancellation | `app/engine/ffmpeg/`, `app/engine/probing/`, `app/engine/rendering/` |
+| توسعه‌دهنده تایم‌لاین و پروژه | مدل‌ها و عملیات ویرایش تایم‌لاین، ذخیره/بازیابی، Undo/Redo طبق قرارداد مصوب | `app/domain/` و `app/application/commands/` با هماهنگی سرپرست فنی |
+| توسعه‌دهنده هوش مصنوعی | تحلیل محلی اختیاری، زیرنویس، تحلیل سکوت/صحنه و DTO پیشنهادها | `app/ai/` |
+| مهندس تضمین کیفیت / یکپارچه‌سازی / انتشار | تست واحد و قراردادی، CI، تست یکپارچه، کارایی، بسته‌بندی و نصب‌کننده | `tests/`, `scripts/release/`, CI |
 
-Ownership is a default boundary, not permission to change another module. Cross-boundary changes require a short coordination note in the relevant issue or PR.
+مسیرهای بالا ساختار هدف هستند و ممکن است هنوز در کد موجود ایجاد نشده باشند. پیش از افزودن ماژول جدید، ساختار معماری و قراردادهای موجود را بررسی کنید.
 
-## Parallel-development rules
+## مرز مالکیت سرپرست فنی
 
-1. All five developers work concurrently from Day 1.
-2. Work is split into small vertical or module-level tasks; target one working day per task.
-3. No developer waits for another module to be complete. Use agreed interfaces and test doubles/mocks.
-4. Shared interfaces are agreed before implementation. Breaking an interface requires Technical Lead approval and an update to `docs/api-contracts.md`.
-5. Each developer owns tests and documentation for their behavior.
-6. QA participates from Day 1 and does not wait until the release phase.
-7. Incomplete work stays on its feature branch. Only coherent, tested increments are merged.
-8. The default branch must remain runnable. Do not push directly to `master`.
+سرپرست فنی مالک تصمیم‌های معماری هسته است، نه لزوماً نویسنده تمام کدها. مسئولیت‌های او:
 
-## Branch naming
+- تصویب مدل دامنه و schema فایل پروژه.
+- تعیین و تثبیت قراردادهای DTO/Port بین UI، Timeline، Engine و AI.
+- مالکیت طراحی منطق مرکزی Timeline و Render Pipeline و تصمیم درباره رفتارهای مرزی.
+- بازبینی تغییرات ناسازگار یا اثرگذار بر چند ماژول.
+- تعیین معیار پذیرش، اولویت‌ها و مسیر یکپارچه‌سازی.
+- بررسی تست‌ها و تأیید ادغام نهایی.
 
-Use one branch per focused task or closely related task group:
+توسعه‌دهنده Media Engine مسئول پیاده‌سازی Adapterهای رسانه طبق قرارداد است. توسعه‌دهنده Timeline مسئول پیاده‌سازی عملیات و مدل‌های مصوب است. هیچ‌کدام بدون هماهنگی، قرارداد عمومی را به شکل ناسازگار تغییر نمی‌دهند.
+
+## اسناد مرجع اجباری
+
+پیش از شروع توسعه جدی، همه اعضا باید این اسناد را بخوانند:
+
+1. [معماری هسته و موتور تدوین](CORE_ENGINE_ARCHITECTURE_FA.md)
+2. [قراردادهای API بین ماژول‌ها](api-contracts.md)
+3. [تصمیم‌های معماری](ARCHITECTURE_DECISIONS.md)
+4. [برنامه توسعه ۲۰ روزه](DEVELOPMENT_PLAN_20_DAYS.md)
+
+در صورت اختلاف، ابتدا موضوع در Issue یا PR مطرح شود؛ پیاده‌سازی موازی بر اساس حدس مجاز نیست.
+
+## قوانین توسعه موازی
+
+1. همه توسعه‌دهندگان از شاخه به‌روز `master`، شاخه کاری مستقل می‌سازند.
+2. هیچ‌کس مستقیماً روی `master` commit یا push نمی‌کند.
+3. هر کار باید Issue، مسئول مشخص، معیار پذیرش و روش تست داشته باشد.
+4. هر تغییر رفتاری باید تست مربوط را اضافه یا اصلاح کند.
+5. تغییر قرارداد مشترک باید ابتدا در مستندات و DTOها ثبت و از سرپرست فنی تأیید گرفته شود.
+6. تا آماده شدن Adapter واقعی، از Fake مطابق همان قرارداد استفاده کنید.
+7. UI نباید مستقیماً FFmpeg را اجرا کند؛ مدل دامنه نباید به Qt وابسته شود.
+8. PR باید توضیح تغییر، فایل‌های تحت تأثیر، تست اجراشده، ریسک‌ها و محدودیت‌های باقی‌مانده را داشته باشد.
+9. کار ناقص روی شاخه خودش باقی می‌ماند؛ فقط تغییر منسجم و قابل بررسی PR شود.
+10. ادعای تکمیل قابلیت بدون پیاده‌سازی و تست ممنوع است.
+
+## نام‌گذاری شاخه‌ها
 
 - `feature/ui-<short-name>`
 - `feature/engine-<short-name>`
@@ -38,63 +62,37 @@ Use one branch per focused task or closely related task group:
 - `build/<short-name>`
 - `docs/<short-name>`
 
-Branch from the latest `master`. Rebase or merge the latest `master` into the feature branch regularly. Never force-push shared branches without explicit coordination.
+## چرخه روزانه
 
-## Daily operating cadence
+- آغاز روز: نتیجه روز قبل، تحویل امروز، موانع و تغییرات قرارداد.
+- توسعه مستقل: هر عضو در محدوده خود و با Fake/Fixture لازم.
+- تحویل: به‌روزرسانی Issue، push و PR قابل بررسی.
+- یکپارچه‌سازی: بررسی CI و قراردادها توسط QA و سرپرست فنی.
+- پایان روز: ثبت نتیجه، شواهد تست و موارد مسدودکننده.
 
-- **Daily kickoff (10–15 min):** yesterday's result, today's deliverable, blockers, cross-module contract changes.
-- **Independent implementation:** developers work in their owned paths using mocks where integrations are not ready.
-- **Daily handoff:** update the GitHub issue, push a meaningful commit, and open/update a PR when the increment is reviewable.
-- **Integration window:** QA checks CI and integration; Technical Lead reviews architecture/API impact.
-- **Daily close:** update status, test evidence, remaining work, and blockers.
+## سیاست Pull Request
 
-Every issue must have one accountable owner, a target day, acceptance criteria, dependencies, and a test plan. Avoid assigning multiple people as equally accountable owners.
+- مقصد همه PRها: `master`.
+- PR کوچک و متمرکز باشد.
+- تغییرات معماری/قرارداد مشترک نیازمند تأیید سرپرست فنی است.
+- تست‌های مربوط باید موفق باشند.
+- گفتگوهای بازبینی مهم باید حل شوند.
+- ادغام نهایی فقط توسط مدیر پروژه انجام می‌شود.
 
-## Pull request policy
+## معیار پایان کار
 
-- PR target: `master`.
-- Keep PRs focused and reasonably small.
-- Link the relevant issue using `Closes #<issue-number>` only when the PR fully completes it.
-- Describe behavior, design decisions, affected paths, test commands/results, screenshots or sample outputs where useful, risks, and known limitations.
-- Add or update tests for behavior changes.
-- Do not merge with failing required checks, unresolved critical review comments, or undocumented breaking API changes.
-- The Project Manager / Technical Lead approves architecture and shared-contract changes. QA verifies tests and integration. The final merge authority remains the Project Manager.
-- Do not claim a feature is complete unless it is implemented and tested.
+- معیارهای پذیرش Issue برآورده شده‌اند.
+- تست‌ها اضافه/اصلاح شده و اجرا شده‌اند.
+- خطاها و حالت‌های مرزی مدیریت شده‌اند.
+- مستندات مربوط به‌روز هستند.
+- CI موفق است.
+- PR بازبینی و ادغام شده است.
+- برنامه یکپارچه پس از تغییر، smoke test مرتبط را پاس می‌کند.
 
-## Definition of Done
+## کارایی و پایداری
 
-A task is done only when:
-- Acceptance criteria are met.
-- Tests are added/updated and pass.
-- The code is formatted and understandable.
-- Errors and edge cases are handled.
-- Documentation or usage notes are updated where needed.
-- The PR is reviewed and merged.
-- The integrated application still launches and the relevant regression checks pass.
-
-## Integration strategy
-
-Use stable interfaces and dependency injection. UI must not invoke FFmpeg commands directly. Timeline models must not depend on Qt widgets. AI returns structured suggestions and must not mutate source media or apply destructive edits automatically. The renderer consumes a validated project/timeline representation.
-
-When a dependency is not ready, use a small mock/fake implementing the same interface. Replace the fake with the real implementation during integration; do not duplicate business logic in the UI.
-
-## Performance and reliability baseline
-
-- Keep long-running work off the Qt UI thread.
-- AI is optional and can be disabled without disabling manual editing/export.
-- Avoid loading full-resolution media into memory unnecessarily.
-- Use temporary/proxy assets only when needed and keep source files untouched.
-- Handle missing FFmpeg, invalid media, unavailable models, cancellation, and disk errors gracefully.
-- Validate output files after rendering.
-
-## Communication and blockers
-
-Raise a blocker in the related issue as soon as it prevents progress. Include what is blocked, what was attempted, and what decision/help is needed. Do not silently wait until the daily meeting.
-
-## Release gates
-
-- Day 10: manual-editing vertical slice demonstrated.
-- Day 15: AI integration demonstrated without blocking manual workflow.
-- Day 18: feature freeze; only fixes and release hardening.
-- Day 19: clean Windows installation test.
-- Day 20: final acceptance and release decision.
+- پردازش طولانی روی thread رابط ممنوع است.
+- AI اختیاری است.
+- بارگذاری کامل فایل‌های ویدیویی در RAM ممنوع است.
+- خطاهای FFmpeg، فایل خراب/گمشده، کمبود دیسک، لغو و مدل ناموجود باید مدیریت شوند.
+- خروجی قبل از انتشار اعتبارسنجی شود.
