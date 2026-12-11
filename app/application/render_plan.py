@@ -21,6 +21,11 @@ def _positive_or_none(value: int | None, name: str) -> None:
         raise ValidationError(f"{name} must be a positive integer or None")
 
 
+def _non_negative_or_none(value: int | None, name: str) -> None:
+    if value is not None:
+        _non_negative_int(value, name)
+
+
 @dataclass(frozen=True, slots=True)
 class RenderInput:
     """A unique source referenced by one or more render clips."""
@@ -48,8 +53,8 @@ class RenderInput:
         _positive_or_none(self.frame_rate_den, "frame_rate_den")
         if (self.frame_rate_num is None) != (self.frame_rate_den is None):
             raise ValidationError("Both source frame-rate values must be provided together")
-        _positive_or_none(self.width, "width")
-        _positive_or_none(self.height, "height")
+        _non_negative_or_none(self.width, "width")
+        _non_negative_or_none(self.height, "height")
         if (self.width is None) != (self.height is None):
             raise ValidationError("Both media dimensions must be provided together")
         if self.kind is AssetKind.AUDIO and self.width is not None:
