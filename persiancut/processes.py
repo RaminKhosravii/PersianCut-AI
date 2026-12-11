@@ -51,7 +51,12 @@ class ProcessRunner:
     def _terminate_process(self, process: subprocess.Popen[str]) -> None:
         if process.poll() is not None:
             return
-        process.terminate()
+        try:
+            process.terminate()
+        except OSError:
+            if process.poll() is not None:
+                return
+            raise
         try:
             process.wait(timeout=self._terminate_timeout)
         except subprocess.TimeoutExpired:
@@ -167,6 +172,5 @@ class ProcessRunner:
     def cancel(self):
         """Request cancellation; the run loop observes it even if the child is silent."""
         self._cancel_event.set()
-        process = self.proc
-        if process is not None and process.poll() is None:
-            self._terminate_process(process)
+        # Do not wait in the caller (often the Qt UI thread). The worker loop
+        # observes this event and performs terminate/kill with a bounded timeout.
