@@ -103,6 +103,13 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual(plan.audio_layers, ())
 
 
+
+    def test_zero_dimensions_remain_compatible_with_domain_metadata(self):
+        asset = MediaAsset(str(uuid4()), "metadata.mp4", AssetKind.VIDEO, width=0, height=0)
+        track = Track(str(uuid4()), "V1", TrackKind.VIDEO, 0, (Clip(str(uuid4()), asset.id, 0, 12, 0),))
+        plan = build_render_plan(self.make_project(assets=(asset,), tracks=(track,)))
+        self.assertEqual((plan.inputs[0].width, plan.inputs[0].height), (0, 0))
+
     def test_render_plan_rejects_source_range_past_input_duration(self):
         asset_id, clip_id, track_id = str(uuid4()), str(uuid4()), str(uuid4())
         source = RenderInput(asset_id, "source.mp4", AssetKind.VIDEO, 10, None, None, None, None, None, None, None)
