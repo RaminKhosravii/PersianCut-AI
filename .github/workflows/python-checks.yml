@@ -2,7 +2,7 @@ name: Python checks
 
 on:
   push:
-    branches: [master, "feature/**"]
+    branches: [master, "feature/**", "fix/**"]
   pull_request:
 
 jobs:
@@ -16,5 +16,7 @@ jobs:
           python-version: "3.11"
       - name: Compile Python files
         run: python -m compileall -q app persiancut tests main.py
-      - name: Run unit tests
+      - name: Run unit tests (pass 1)
+        run: python -m unittest discover -s tests -v
+      - name: Run unit tests (pass 2)
         run: python -m unittest discover -s tests -v

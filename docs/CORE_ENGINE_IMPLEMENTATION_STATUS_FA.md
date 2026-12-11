@@ -15,22 +15,31 @@
 - تاریخچه snapshot محدود برای Undo/Redo روی مدل immutable پروژه.
 - تست‌های واحد برای مدل دامنه، parsing، persistence و history.
 
+## تکمیل‌شده در این شاخه
+
+- تعریف DTOهای immutable و مستقل از FFmpeg برای RenderInput، RenderClip، RenderLayer و RenderPlan.
+- تبدیل Project snapshot به RenderPlan قطعی و مرتب‌شده بر اساس ترتیب ترک و فریم شروع.
+- حذف کلیپ‌های غیرفعال از برنامه رندر و محاسبه مدت خروجی بر اساس مرز آخرین کلیپ فعال.
+- حفظ وضعیت hidden/muted ترک‌ها در RenderPlan تا Adapter بتواند آن را صریح اعمال کند.
+- جلوگیری از خروجی ناقص در صورت وجود رسانه Missing یا Unsupported.
+- گزارش هشدار برای رسانه‌هایی که وضعیت دسترسی آن‌ها هنوز بررسی نشده است.
+- رد صریح ترک زیرنویس دارای کلیپ تا زمان پیاده‌سازی مدل واقعی Subtitle.
+
 ## محدودیت‌های مهم فعلی
 
+- RenderPlan هنوز به Filter Graph Compiler یا FFmpegRunner متصل نشده است؛ این تغییر فقط قرارداد مستقل رندر را ایجاد می‌کند.
 - ProjectFileStore به دکمه‌های Open/Save رابط PySide6 متصل شده و وضعیت فعلی Timeline از طریق bridge مستقل از Qt به مدل دامنه تبدیل می‌شود.
-- ProjectHistory در لایه کاربرد آماده است، اما هنوز به فرمان‌های Undo/Redo رابط گرافیکی متصل نشده است.
-- Timeline UI همچنان از مدل نمایشی ساده استفاده می‌کند؛ ذخیره و بارگذاری از طریق bridge به مدل دامنه و قالب نسخه‌دار .pcut انجام می‌شود.
-- Timeline UI فعلی عمدتاً visualization است؛ drag/trim/split و هماهنگی آن با مدل دامنه هنوز کامل نیست.
+- ProjectHistory آماده است، اما هنوز به فرمان‌های Undo/Redo رابط گرافیکی متصل نشده است.
+- Timeline UI همچنان از مدل نمایشی ساده استفاده می‌کند؛ drag/trim/split و هماهنگی آن با مدل دامنه هنوز کامل نیست.
 - دکمه Export در UI فعلی یک فایل ورودی را transcode می‌کند و timeline چندترکه را render نمی‌کند.
 - Preview decoder/player و هماهنگی frame-accurate بین Preview و Export پیاده‌سازی نشده‌اند.
 
 ## هنوز پیاده‌سازی نشده
 
-- Migration واقعی بین نسخه‌های مختلف فایل پروژه (فعلاً فقط نسخه 1 پذیرفته می‌شود).
-- RenderPlan، ساخت filter graph و compositing چندترکه.
+- Filter Graph Compiler و compositing چندترکه.
 - مدل جامع timestamp برای رسانه‌های VFR و تبدیل frame منبع به timestamp واقعی.
-- مدیریت کامل process tree در Windows و تست integration واقعی روی سیستم هدف.
-- تست با فایل‌های رسانه‌ای متنوع و ارزیابی مصرف RAM/CPU.
+- RenderJob، مدیریت task lifecycle و مدیریت کامل process tree در Windows.
+- تست integration واقعی روی سیستم هدف و ارزیابی مصرف RAM/CPU.
 - اتصال Undo/Redo به فرمان‌های رابط و مدیریت dirty state.
 
 ## قاعده ادغام

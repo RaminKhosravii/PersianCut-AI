@@ -1,1 +1,1 @@
-"""Application services and orchestration."""
+"""Application services and orchestration primitives."""
