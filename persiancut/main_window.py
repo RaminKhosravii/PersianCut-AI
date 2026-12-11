@@ -38,6 +38,7 @@ class MainWindow(QMainWindow):
         self.project_id = str(uuid4())
         self.project_store = ProjectFileStore()
         self.project_path = None
+        self.current_project = None
         self.runner = ProcessRunner(self.on_task_update, self.log)
         self.tasks = {}
         self.worker = None
@@ -203,6 +204,7 @@ class MainWindow(QMainWindow):
         self.timeline.update()
         self.project_id = str(uuid4())
         self.project_path = None
+        self.current_project = None
         self.log("New project created.")
 
     def save_project(self):
@@ -218,9 +220,11 @@ class MainWindow(QMainWindow):
             project = project_from_timeline_state(
                 name=Path(path).stem, media_paths=self.media_files,
                 clips=self.timeline.clips, project_id=self.project_id,
+                existing_project=self.current_project,
             )
             saved_path = self.project_store.save(project, path)
             self.project_id = project.id
+            self.current_project = project
             self.project_path = str(saved_path)
             self.log(f"Project saved atomically: {saved_path}")
             self.statusBar().showMessage(f"پروژه ذخیره شد: {saved_path}", 5000)
@@ -246,6 +250,7 @@ class MainWindow(QMainWindow):
                 item.setData(0, Qt.ItemDataRole.UserRole, media_path)
                 self.media.addTopLevelItem(item)
             self.project_id = project.id
+            self.current_project = project
             self.project_path = str(Path(path).resolve())
             self.timeline.update()
             self.preview_label.setText(
