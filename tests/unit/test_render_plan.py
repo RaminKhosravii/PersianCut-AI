@@ -1,7 +1,7 @@
 import unittest
 from uuid import uuid4
 
-from app.application.render_plan import RenderClip, build_render_plan
+from app.application.render_plan import RenderClip, RenderInput, RenderLayer, RenderPlan, build_render_plan
 from app.domain.errors import UnsupportedOperationError, ValidationError
 from app.domain.media import AssetAvailability, AssetKind, MediaAsset
 from app.domain.project import Project, ProjectProfile
@@ -101,6 +101,23 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual(plan.inputs, ())
         self.assertEqual(plan.video_layers, ())
         self.assertEqual(plan.audio_layers, ())
+
+
+    def test_render_plan_rejects_source_range_past_input_duration(self):
+        asset_id, clip_id, track_id = str(uuid4()), str(uuid4()), str(uuid4())
+        source = RenderInput(asset_id, "source.mp4", AssetKind.VIDEO, 10, None, None, None, None, None, None, None)
+        clip = RenderClip(clip_id, asset_id, 0, 10, 1)
+        layer = RenderLayer(track_id, 0, TrackKind.VIDEO, False, False, (clip,))
+        with self.assertRaises(ValidationError):
+            RenderPlan(1, str(uuid4()), ProjectProfile(), (source,), (layer,), (), (), 10)
+
+    def test_render_plan_rejects_audio_input_on_video_layer(self):
+        asset_id, clip_id, track_id = str(uuid4()), str(uuid4()), str(uuid4())
+        source = RenderInput(asset_id, "source.wav", AssetKind.AUDIO, None, None, None, None, None, None, None, None)
+        clip = RenderClip(clip_id, asset_id, 0, 10, 0)
+        layer = RenderLayer(track_id, 0, TrackKind.VIDEO, False, False, (clip,))
+        with self.assertRaises(ValidationError):
+            RenderPlan(1, str(uuid4()), ProjectProfile(), (source,), (layer,), (), (), 10)
 
     def test_render_clip_rejects_boolean_frame_values(self):
         clip_id, asset_id = str(uuid4()), str(uuid4())
