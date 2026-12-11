@@ -6,9 +6,19 @@ and filter graphs.
 """
 from dataclasses import dataclass
 from app.domain.errors import UnsupportedOperationError, ValidationError
-from app.domain.media import AssetAvailability, AssetKind, MediaAsset
+from app.domain.media import AssetAvailability, AssetKind, MediaAsset, validate_uuid
 from app.domain.project import Project, ProjectProfile
 from app.domain.timeline import Clip, Track, TrackKind
+
+
+def _non_negative_int(value: int, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValidationError(f"{name} must be a non-negative integer")
+
+
+def _positive_or_none(value: int | None, name: str) -> None:
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+        raise ValidationError(f"{name} must be a positive integer or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +37,29 @@ class RenderInput:
     audio_codec: str | None
     size_bytes: int | None
 
+    def __post_init__(self) -> None:
+        validate_uuid(self.asset_id, "render_input.asset_id")
+        if not isinstance(self.uri, str) or not self.uri.strip():
+            raise ValidationError("render_input.uri cannot be empty")
+        if not isinstance(self.kind, AssetKind):
+            raise ValidationError("render_input.kind must be AssetKind")
+        _positive_or_none(self.duration_frames, "duration_frames")
+        _positive_or_none(self.frame_rate_num, "frame_rate_num")
+        _positive_or_none(self.frame_rate_den, "frame_rate_den")
+        if (self.frame_rate_num is None) != (self.frame_rate_den is None):
+            raise ValidationError("Both source frame-rate values must be provided together")
+        _positive_or_none(self.width, "width")
+        _positive_or_none(self.height, "height")
+        if (self.width is None) != (self.height is None):
+            raise ValidationError("Both media dimensions must be provided together")
+        if self.kind is AssetKind.AUDIO and self.width is not None:
+            raise ValidationError("Audio render inputs cannot declare video dimensions")
+        _non_negative_int(self.size_bytes, "size_bytes") if self.size_bytes is not None else None
+        for name in ("video_codec", "audio_codec"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValidationError(f"{name} must be a non-empty string or None")
+
 
 @dataclass(frozen=True, slots=True)
 class RenderClip:
@@ -37,6 +70,14 @@ class RenderClip:
     start_frame: int
     duration_frames: int
     source_in_frame: int
+
+    def __post_init__(self) -> None:
+        validate_uuid(self.clip_id, "render_clip.clip_id")
+        validate_uuid(self.asset_id, "render_clip.asset_id")
+        _non_negative_int(self.start_frame, "start_frame")
+        _non_negative_int(self.source_in_frame, "source_in_frame")
+        if isinstance(self.duration_frames, bool) or not isinstance(self.duration_frames, int) or self.duration_frames <= 0:
+            raise ValidationError("duration_frames must be a positive integer")
 
     @property
     def end_frame(self) -> int:
@@ -58,6 +99,16 @@ class RenderLayer:
     hidden: bool
     clips: tuple[RenderClip, ...]
 
+    def __post_init__(self) -> None:
+        validate_uuid(self.track_id, "render_layer.track_id")
+        _non_negative_int(self.track_order, "track_order")
+        if not isinstance(self.kind, TrackKind):
+            raise ValidationError("render_layer.kind must be TrackKind")
+        if not isinstance(self.muted, bool) or not isinstance(self.hidden, bool):
+            raise ValidationError("render_layer muted/hidden flags must be bool")
+        if not isinstance(self.clips, tuple) or any(not isinstance(item, RenderClip) for item in self.clips):
+            raise ValidationError("render_layer.clips must be a tuple of RenderClip")
+
 
 @dataclass(frozen=True, slots=True)
 class RenderPlan:
@@ -76,15 +127,17 @@ class RenderPlan:
     def __post_init__(self) -> None:
         if isinstance(self.plan_version, bool) or not isinstance(self.plan_version, int) or self.plan_version < 1:
             raise ValidationError("plan_version must be a positive integer")
-        if not isinstance(self.project_id, str) or not self.project_id.strip():
-            raise ValidationError("project_id cannot be empty")
+        validate_uuid(self.project_id, "render_plan.project_id")
         if not isinstance(self.profile, ProjectProfile):
             raise ValidationError("profile must be a ProjectProfile")
         for name in ("inputs", "video_layers", "audio_layers", "subtitle_layers", "warnings"):
             if not isinstance(getattr(self, name), tuple):
                 raise ValidationError(f"{name} must be a tuple")
-        if isinstance(self.duration_frames, bool) or not isinstance(self.duration_frames, int) or self.duration_frames < 0:
-            raise ValidationError("duration_frames must be a non-negative integer")
+        if any(not isinstance(item, RenderInput) for item in self.inputs):
+            raise ValidationError("inputs must contain RenderInput values")
+        if any(not isinstance(item, str) for item in self.warnings):
+            raise ValidationError("warnings must contain strings")
+        _non_negative_int(self.duration_frames, "duration_frames")
         input_ids = [item.asset_id for item in self.inputs]
         if len(input_ids) != len(set(input_ids)):
             raise ValidationError("RenderPlan inputs must have unique asset IDs")
@@ -151,7 +204,6 @@ def build_render_plan(project: Project) -> RenderPlan:
     used_assets: dict[str, MediaAsset] = {}
     video_layers: list[RenderLayer] = []
     audio_layers: list[RenderLayer] = []
-    subtitle_layers: list[RenderLayer] = []
     warnings: list[str] = []
     duration_frames = 0
 
@@ -200,7 +252,7 @@ def build_render_plan(project: Project) -> RenderPlan:
         inputs=inputs,
         video_layers=tuple(video_layers),
         audio_layers=tuple(audio_layers),
-        subtitle_layers=tuple(subtitle_layers),
+        subtitle_layers=(),
         duration_frames=duration_frames,
         warnings=tuple(warnings),
     )
