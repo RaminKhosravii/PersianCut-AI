@@ -1,7 +1,7 @@
 import unittest
 from uuid import uuid4
 
-from app.application.render_plan import build_render_plan
+from app.application.render_plan import RenderClip, build_render_plan
 from app.domain.errors import UnsupportedOperationError, ValidationError
 from app.domain.media import AssetAvailability, AssetKind, MediaAsset
 from app.domain.project import Project, ProjectProfile
@@ -102,11 +102,12 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual(plan.video_layers, ())
         self.assertEqual(plan.audio_layers, ())
 
-    def test_rejects_boolean_frame_values_in_render_clip(self):
-        asset = MediaAsset(str(uuid4()), "clip.mp4", AssetKind.VIDEO)
-        track = Track(str(uuid4()), "V1", TrackKind.VIDEO, 0, (Clip(str(uuid4()), asset.id, 0, 10, 0),))
-        plan = build_render_plan(self.make_project(assets=(asset,), tracks=(track,)))
-        self.assertEqual(plan.video_layers[0].clips[0].duration_frames, 10)
+    def test_render_clip_rejects_boolean_frame_values(self):
+        clip_id, asset_id = str(uuid4()), str(uuid4())
+        with self.assertRaises(ValidationError):
+            RenderClip(clip_id, asset_id, 0, True, 0)
+        with self.assertRaises(ValidationError):
+            RenderClip(clip_id, asset_id, False, 10, 0)
 
 
 if __name__ == "__main__":
