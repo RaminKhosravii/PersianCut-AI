@@ -141,7 +141,9 @@ class RenderPlan:
         input_ids = [item.asset_id for item in self.inputs]
         if len(input_ids) != len(set(input_ids)):
             raise ValidationError("RenderPlan inputs must have unique asset IDs")
+        inputs_by_id = {item.asset_id: item for item in self.inputs}
         known_inputs = set(input_ids)
+        track_ids: set[str] = set()
         clip_ids: set[str] = set()
         max_end = 0
         for layer_group, expected_kind in (
@@ -152,12 +154,22 @@ class RenderPlan:
             for layer in layer_group:
                 if not isinstance(layer, RenderLayer) or layer.kind not in expected_kind:
                     raise ValidationError("RenderPlan contains a layer in the wrong group")
+                if layer.track_id in track_ids:
+                    raise ValidationError("RenderPlan track IDs must be unique")
+                track_ids.add(layer.track_id)
                 for clip in layer.clips:
                     if clip.clip_id in clip_ids:
                         raise ValidationError("RenderPlan clip IDs must be unique")
                     clip_ids.add(clip.clip_id)
                     if clip.asset_id not in known_inputs:
                         raise ValidationError("RenderPlan clip references an unknown input")
+                    source = inputs_by_id[clip.asset_id]
+                    if layer.kind is TrackKind.AUDIO and source.kind is not AssetKind.AUDIO:
+                        raise ValidationError("Audio layers can only reference audio inputs")
+                    if layer.kind in (TrackKind.VIDEO, TrackKind.OVERLAY) and source.kind is AssetKind.AUDIO:
+                        raise ValidationError("Video/overlay layers cannot reference audio inputs")
+                    if source.duration_frames is not None and clip.source_end_frame > source.duration_frames:
+                        raise ValidationError("RenderPlan clip exceeds source duration")
                     max_end = max(max_end, clip.end_frame)
         if max_end != self.duration_frames:
             raise ValidationError("duration_frames must match the final enabled clip boundary")
