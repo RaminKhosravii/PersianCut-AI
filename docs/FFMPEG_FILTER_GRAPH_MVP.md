@@ -33,6 +33,6 @@ It skips when either executable is unavailable.
 An audio-only plan with no audible clips is rejected instead of returning an
 empty render graph.
 
-The caller must map the returned `video_output_label` and `audio_output_label`
+Timeline frame positions are converted through the project Timebase to nanosecond decimal timestamps; native VFR source timestamp mapping remains out of scope.\n\nThe caller must map the returned `video_output_label` and `audio_output_label`
 when building the final FFmpeg argv, and must apply `duration_seconds` as an
 output bound. It must also validate the produced file with FFprobe.
