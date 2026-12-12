@@ -53,6 +53,19 @@ class TimelineTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             add_clip(project, self.track_id, audio.id, 0, 0, 20)
 
+    def test_project_rejects_duplicate_clip_ids_across_tracks(self):
+        asset = self.project.media_assets[0]
+        clip_id = str(uuid4())
+        first = Track(str(uuid4()), "V1", TrackKind.VIDEO, 0, (
+            Clip(clip_id, asset.id, 0, 10),
+        ))
+        second = Track(str(uuid4()), "V2", TrackKind.VIDEO, 1, (
+            Clip(clip_id, asset.id, 20, 10),
+        ))
+        with self.assertRaises(ValidationError):
+            Project(self.project_id, "Duplicate clips", ProjectProfile(), Timebase(),
+                    (asset,), (first, second))
+
     def test_project_rejects_timezone_naive_timestamps(self):
         with self.assertRaises(ValidationError):
             Project(self.project_id, "Test", created_at="2026-12-10T10:00:00")

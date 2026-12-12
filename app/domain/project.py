@@ -66,14 +66,18 @@ class Project:
         if len(asset_ids) != len(set(asset_ids)): raise ValidationError("Duplicate media asset IDs")
         if len(track_ids) != len(set(track_ids)): raise ValidationError("Duplicate track IDs")
         if len({t.order for t in self.tracks}) != len(self.tracks): raise ValidationError("Track order values must be unique")
-        known_assets = set(asset_ids)
+        # Build the lookup once: project validation is on every immutable edit,
+        # so a linear scan per clip would make large timelines O(clips * assets).
+        assets_by_id = {asset.id: asset for asset in self.media_assets}
         all_clip_ids: set[str] = set()
         for track in self.tracks:
             for clip in track.clips:
-                if clip.id in all_clip_ids: raise ValidationError("Clip IDs must be unique across the project")
+                if clip.id in all_clip_ids:
+                    raise ValidationError("Clip IDs must be unique across the project")
                 all_clip_ids.add(clip.id)
-                if clip.asset_id not in known_assets: raise ValidationError(f"Clip references unknown asset: {clip.asset_id}")
-                asset = next(a for a in self.media_assets if a.id == clip.asset_id)
+                asset = assets_by_id.get(clip.asset_id)
+                if asset is None:
+                    raise ValidationError(f"Clip references unknown asset: {clip.asset_id}")
                 if asset.kind is AssetKind.AUDIO and track.kind is not TrackKind.AUDIO:
                     raise ValidationError(f"Audio asset must be placed on an audio track: {clip.id}")
                 if asset.kind is not AssetKind.AUDIO and track.kind is TrackKind.AUDIO:
