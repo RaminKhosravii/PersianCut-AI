@@ -41,7 +41,14 @@ class RenderServiceTests(unittest.TestCase):
         self.assertEqual(plan.inputs[0].height, 720)
         self.assertEqual(plan.inputs[0].audio_codec, "aac")
         self.assertEqual(len(plan.audio_layers), 1)
-        self.assertEqual(plan.audio_layers[0].clips, plan.video_layers[0].clips)
+        self.assertEqual(
+            plan.audio_layers[0].clips[0].asset_id,
+            plan.video_layers[0].clips[0].asset_id,
+        )
+        self.assertNotEqual(
+            plan.audio_layers[0].clips[0].clip_id,
+            plan.video_layers[0].clips[0].clip_id,
+        )
 
     def test_clip_beyond_source_duration_is_rejected(self):
         project = self.make_project(clip_duration=180)

@@ -77,7 +77,16 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual(len(plan.video_layers), 1)
         self.assertEqual(len(plan.audio_layers), 1)
         self.assertEqual(plan.audio_layers[0].kind, TrackKind.AUDIO)
-        self.assertEqual(plan.audio_layers[0].clips, plan.video_layers[0].clips)
+        self.assertEqual(
+            [(clip.asset_id, clip.start_frame, clip.duration_frames, clip.source_in_frame)
+             for clip in plan.audio_layers[0].clips],
+            [(clip.asset_id, clip.start_frame, clip.duration_frames, clip.source_in_frame)
+             for clip in plan.video_layers[0].clips],
+        )
+        self.assertNotEqual(
+            plan.audio_layers[0].clips[0].clip_id,
+            plan.video_layers[0].clips[0].clip_id,
+        )
         self.assertNotEqual(plan.audio_layers[0].track_id, track.id)
 
     def test_muted_video_track_mutes_its_derived_audio_layer(self):

@@ -268,7 +268,14 @@ def build_render_plan(project: Project) -> RenderPlan:
             # derived layer is deterministic and follows the source video
             # track's visibility/mute state without duplicating the input.
             embedded_audio_clips = tuple(
-                clip for clip in render_clips
+                RenderClip(
+                    clip_id=str(uuid5(UUID(clip.clip_id), "persiancut.embedded-audio")),
+                    asset_id=clip.asset_id,
+                    start_frame=clip.start_frame,
+                    duration_frames=clip.duration_frames,
+                    source_in_frame=clip.source_in_frame,
+                )
+                for clip in render_clips
                 if used_assets[clip.asset_id].kind is AssetKind.VIDEO
                 and used_assets[clip.asset_id].audio_codec is not None
             )

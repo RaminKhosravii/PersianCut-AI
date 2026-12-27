@@ -9,6 +9,9 @@ to the FFmpeg filter-graph builder, process runner, and FFprobe validation.
 - Rejects remote URI schemes instead of silently treating them as local paths.
 - Opens plan inputs in deterministic order and maps only the graph's declared
   video/audio output labels.
+- Preserves embedded audio from video clips as a deterministic derived audio
+  layer, without opening the same source file a second time. Muting/hiding the
+  source video track also mutes/hides its derived audio.
 - Applies the project profile's codec, preset, CRF, pixel format, sample rate,
   and channel count.
 - Renders to a uniquely-created temporary file in the destination directory.
