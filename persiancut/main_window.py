@@ -12,6 +12,8 @@ from .processes import ProcessRunner, Task
 from uuid import uuid4
 from app.infrastructure.project_store import ProjectFileStore
 from app.application.ui_project_bridge import project_from_timeline_state, timeline_state_from_project
+from app.domain.project import ProjectProfile
+from .render_worker import RenderJobWorker
 
 STYLE = """
 QMainWindow,QWidget { background:#17181f; color:#e8e7ef; font-family:'Segoe UI'; font-size:9pt; }
@@ -156,11 +158,18 @@ class MainWindow(QMainWindow):
             self.process_table.setItem(row, col, QTableWidgetItem(str(value)))
 
     def cancel_active_process(self):
-        active = getattr(self.worker, "runner", None) if self.worker else None
-        if active is not None:
-            active.cancel()
+        if self.worker is None:
+            return
+        cancel = getattr(self.worker, "cancel", None)
+        if callable(cancel):
+            cancel()
+            self.log("Cancellation requested.")
         else:
-            self.runner.cancel()
+            active = getattr(self.worker, "runner", None)
+            if active is not None:
+                active.cancel()
+            else:
+                self.runner.cancel()
 
     def update_resources(self):
         try:
@@ -280,34 +289,120 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def export_dialog(self):
-        if not self.media_files:
-            QMessageBox.information(self, "خروجی", "ابتدا رسانه وارد کن.")
+        if self.worker is not None and self.worker.isRunning():
+            QMessageBox.information(self, "رندر فعال است", "تا پایان یا توقف رندر فعلی، خروجی جدیدی شروع نمی‌شود.")
             return
-        destination, _ = QFileDialog.getSaveFileName(
+        if not self.media_files or not self.timeline.clips:
+            QMessageBox.information(self, "خروجی", "ابتدا رسانه را وارد تایم‌لاین کن.")
+            return
+
+        destination, selected_filter = QFileDialog.getSaveFileName(
             self, "خروجی ویدیو", str(Path.home() / "PersianCut_Output.mkv"),
             "Matroska (*.mkv);;MP4 (*.mp4)"
         )
         if not destination:
             return
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            QMessageBox.warning(self, "FFmpeg پیدا نشد", "FFmpeg نصب نیست.")
+        destination_path = Path(destination).expanduser()
+        if not destination_path.suffix:
+            destination_path = destination_path.with_suffix(
+                ".mp4" if "MP4" in selected_filter else ".mkv"
+            )
+        if destination_path.suffix.lower() not in {".mkv", ".mp4"}:
+            QMessageBox.warning(self, "فرمت نامعتبر", "در نسخه فعلی فقط خروجی MKV و MP4 پشتیبانی می‌شود.")
             return
-        source = self.media_files[0]
-        command = [ffmpeg, "-y", "-hide_banner", "-i", source, "-c:v", "libx264",
-                   "-preset", "veryfast", "-crf", "18", "-c:a", "aac",
-                   "-progress", "pipe:1", destination]
-        from PySide6.QtCore import QThread, Signal
-        class Worker(QThread):
-            updated = Signal(object)
-            logged = Signal(str)
-            def run(worker):
-                worker.runner = ProcessRunner(worker.updated.emit, worker.logged.emit)
-                worker.runner.run("Single-source Transcode Export", command, 0)
-        self.worker = Worker()
-        self.worker.updated.connect(self.on_task_update)
-        self.worker.logged.connect(self.log)
+        if destination_path.exists():
+            QMessageBox.warning(self, "فایل موجود است", "برای جلوگیری از بازنویسی، مسیر خروجی دیگری انتخاب کن.")
+            return
+
+        selected_profile = self.profile.currentText()
+        if selected_profile == "Cinematic":
+            profile = ProjectProfile(video_crf=18, video_preset="medium")
+        elif selected_profile == "Fast & Lightweight":
+            profile = ProjectProfile(
+                width=1280, height=720, video_crf=24, video_preset="ultrafast"
+            )
+        else:
+            profile = ProjectProfile(video_crf=22, video_preset="veryfast")
+
+        try:
+            project = project_from_timeline_state(
+                name=Path(self.project_path).stem if self.project_path else "Untitled",
+                media_paths=self.media_files,
+                clips=self.timeline.clips,
+                project_id=self.project_id,
+                profile=profile,
+            )
+        except (ValueError, OSError) as exc:
+            QMessageBox.critical(self, "پروژه قابل رندر نیست", str(exc))
+            return
+
+        self._render_started_at = time.monotonic()
+        self._render_task_name = "Render Export"
+        self.log(f"Render queued: {destination_path}")
+        self.statusBar().showMessage("در حال آماده‌سازی رسانه‌ها برای رندر...")
+        self.worker = RenderJobWorker(project, str(destination_path), self)
+        self.worker.progress.connect(self.on_render_progress)
+        self.worker.log_message.connect(self.log)
+        self.worker.succeeded.connect(self.on_render_completed)
+        self.worker.failed.connect(self.on_render_failed)
+        self.worker.finished.connect(self.on_render_worker_finished)
         self.worker.start()
+
+    def on_render_progress(self, progress):
+        from app.engine.ffmpeg.runner import RenderProgress
+        if not isinstance(progress, RenderProgress):
+            return
+        percent = (progress.percent or 0.0) * 100.0
+        elapsed = time.monotonic() - getattr(self, "_render_started_at", time.monotonic())
+        detail = f"{progress.out_time_seconds or 0:.1f}s | speed {progress.speed or '—'}"
+        self.on_task_update(Task(
+            name=getattr(self, "_render_task_name", "Render Export"),
+            status="Running",
+            progress=percent,
+            started=getattr(self, "_render_started_at", time.monotonic()),
+            elapsed=elapsed,
+            detail=detail,
+        ))
+
+    def on_render_completed(self, result):
+        elapsed = time.monotonic() - getattr(self, "_render_started_at", time.monotonic())
+        self.on_task_update(Task(
+            name=getattr(self, "_render_task_name", "Render Export"),
+            status="Completed",
+            progress=100.0,
+            started=getattr(self, "_render_started_at", time.monotonic()),
+            elapsed=elapsed,
+            detail=f"{result.size_bytes / (1024 * 1024):.1f} MB",
+        ))
+        self.log(f"Render completed: {result.output_path}")
+        self.statusBar().showMessage(f"خروجی آماده شد: {result.output_path}", 10000)
+        QMessageBox.information(
+            self, "رندر موفق",
+            f"فایل خروجی با موفقیت ساخته شد.\n\n{result.output_path}\n"
+            f"حجم: {result.size_bytes / (1024 * 1024):.1f} MB"
+        )
+
+    def on_render_failed(self, message):
+        elapsed = time.monotonic() - getattr(self, "_render_started_at", time.monotonic())
+        cancelled = "cancel" in message.lower() or "cancel" in message
+        self.on_task_update(Task(
+            name=getattr(self, "_render_task_name", "Render Export"),
+            status="Cancelled" if cancelled else "Failed",
+            progress=0.0,
+            started=getattr(self, "_render_started_at", time.monotonic()),
+            elapsed=elapsed,
+            detail="",
+            error=message,
+        ))
+        self.log(f"Render {'cancelled' if cancelled else 'failed'}: {message}")
+        self.statusBar().showMessage("رندر متوقف شد" if cancelled else "رندر با خطا مواجه شد", 8000)
+        if not cancelled:
+            QMessageBox.critical(self, "خطا در رندر", message)
+
+    def on_render_worker_finished(self):
+        worker = self.sender()
+        if worker is self.worker:
+            self.worker = None
 
     def closeEvent(self, event):
         if self.worker and self.worker.isRunning():
