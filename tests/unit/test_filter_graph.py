@@ -112,6 +112,27 @@ class FilterGraphBuilderTests(unittest.TestCase):
         self.assertEqual(result.audio_output_label, "aout")
         self.assertIsNone(result.video_output_label)
 
+    def test_embedded_video_audio_stream_can_be_rendered_without_duplicate_input(self):
+        source = RenderInput(
+            asset_id=str(uuid4()), uri="gameplay.mp4", kind=AssetKind.VIDEO,
+            duration_frames=300, frame_rate_num=30, frame_rate_den=1,
+            width=320, height=240, video_codec="h264", audio_codec="aac",
+            size_bytes=1024,
+        )
+        video_layer = make_layer(
+            TrackKind.VIDEO, source.asset_id, [make_clip(source.asset_id)]
+        )
+        audio_layer = make_layer(
+            TrackKind.AUDIO, source.asset_id, [make_clip(source.asset_id)]
+        )
+        result = self.builder.build(
+            make_plan([source], video=[video_layer], audio=[audio_layer], duration=30)
+        )
+        self.assertIn("[0:v:0]", result.filter_complex)
+        self.assertIn("[0:a:0]", result.filter_complex)
+        self.assertEqual(result.video_output_label, "vout")
+        self.assertEqual(result.audio_output_label, "aout")
+
     def test_muted_audio_layer_is_excluded_when_video_remains(self):
         video = make_input(AssetKind.VIDEO)
         audio = make_input(AssetKind.AUDIO)

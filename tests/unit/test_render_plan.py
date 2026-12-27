@@ -64,6 +64,35 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual([item.asset_id for item in plan.inputs], [active_id])
         self.assertEqual(len(plan.video_layers[0].clips), 1)
 
+    def test_video_source_audio_is_added_as_deterministic_audio_layer(self):
+        asset = MediaAsset(
+            str(uuid4()), "gameplay.mp4", AssetKind.VIDEO,
+            AssetAvailability.ONLINE, duration_frames=300, audio_codec="aac",
+        )
+        track = Track(
+            str(uuid4()), "V1", TrackKind.VIDEO, 0,
+            (Clip(str(uuid4()), asset.id, 0, 120, 0),),
+        )
+        plan = build_render_plan(self.make_project(assets=(asset,), tracks=(track,)))
+        self.assertEqual(len(plan.video_layers), 1)
+        self.assertEqual(len(plan.audio_layers), 1)
+        self.assertEqual(plan.audio_layers[0].kind, TrackKind.AUDIO)
+        self.assertEqual(plan.audio_layers[0].clips, plan.video_layers[0].clips)
+        self.assertNotEqual(plan.audio_layers[0].track_id, track.id)
+
+    def test_muted_video_track_mutes_its_derived_audio_layer(self):
+        asset = MediaAsset(
+            str(uuid4()), "muted.mp4", AssetKind.VIDEO,
+            AssetAvailability.ONLINE, duration_frames=300, audio_codec="aac",
+        )
+        track = Track(
+            str(uuid4()), "V1", TrackKind.VIDEO, 0,
+            (Clip(str(uuid4()), asset.id, 0, 120, 0),),
+            muted=True,
+        )
+        plan = build_render_plan(self.make_project(assets=(asset,), tracks=(track,)))
+        self.assertTrue(plan.audio_layers[0].muted)
+
     def test_hidden_video_layer_is_preserved_for_renderer(self):
         asset = MediaAsset(str(uuid4()), "hidden.mp4", AssetKind.VIDEO, AssetAvailability.ONLINE)
         track = Track(

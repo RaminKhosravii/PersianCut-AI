@@ -97,8 +97,13 @@ class FFmpegFilterGraphBuilder:
             if source.kind is not AssetKind.VIDEO:
                 raise ValidationError("Video clips must reference video inputs")
         for _layer, clip in audio_clips:
-            if input_by_id[clip.asset_id].kind is not AssetKind.AUDIO:
-                raise ValidationError("Audio clips must reference audio inputs")
+            source = input_by_id[clip.asset_id]
+            if source.kind is not AssetKind.AUDIO and not (
+                source.kind is AssetKind.VIDEO and source.audio_codec is not None
+            ):
+                raise ValidationError(
+                    "Audio clips require an audio input or a video input with an audio stream"
+                )
 
         video_counts: dict[str, int] = {}
         audio_counts: dict[str, int] = {}

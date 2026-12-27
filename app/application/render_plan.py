@@ -5,6 +5,7 @@ The FFmpeg adapter is responsible for translating this stable plan into argv
 and filter graphs.
 """
 from dataclasses import dataclass
+from uuid import UUID, uuid5
 from app.domain.errors import UnsupportedOperationError, ValidationError
 from app.domain.media import AssetAvailability, AssetKind, MediaAsset, validate_uuid
 from app.domain.project import Project, ProjectProfile
@@ -169,8 +170,13 @@ class RenderPlan:
                     if clip.asset_id not in known_inputs:
                         raise ValidationError("RenderPlan clip references an unknown input")
                     source = inputs_by_id[clip.asset_id]
-                    if layer.kind is TrackKind.AUDIO and source.kind is not AssetKind.AUDIO:
-                        raise ValidationError("Audio layers can only reference audio inputs")
+                    if layer.kind is TrackKind.AUDIO and not (
+                        source.kind is AssetKind.AUDIO
+                        or (source.kind is AssetKind.VIDEO and source.audio_codec is not None)
+                    ):
+                        raise ValidationError(
+                            "Audio layers require an audio input or a video input with an audio stream"
+                        )
                     if layer.kind in (TrackKind.VIDEO, TrackKind.OVERLAY) and source.kind is AssetKind.AUDIO:
                         raise ValidationError("Video/overlay layers cannot reference audio inputs")
                     if source.duration_frames is not None and clip.source_end_frame > source.duration_frames:
@@ -258,6 +264,23 @@ def build_render_plan(project: Project) -> RenderPlan:
         )
         if track.kind in (TrackKind.VIDEO, TrackKind.OVERLAY):
             video_layers.append(layer)
+            # Preserve the source video's embedded audio automatically. The
+            # derived layer is deterministic and follows the source video
+            # track's visibility/mute state without duplicating the input.
+            embedded_audio_clips = tuple(
+                clip for clip in render_clips
+                if used_assets[clip.asset_id].kind is AssetKind.VIDEO
+                and used_assets[clip.asset_id].audio_codec is not None
+            )
+            if embedded_audio_clips:
+                audio_layers.append(RenderLayer(
+                    track_id=str(uuid5(UUID(track.id), "persiancut.embedded-audio")),
+                    track_order=track.order,
+                    kind=TrackKind.AUDIO,
+                    muted=track.muted,
+                    hidden=track.hidden,
+                    clips=embedded_audio_clips,
+                ))
         elif track.kind is TrackKind.AUDIO:
             audio_layers.append(layer)
 

@@ -27,7 +27,10 @@ class RenderServiceTests(unittest.TestCase):
         probe = Mock()
         probe.probe.return_value = MediaInfo(
             "/tmp/source.mp4", "mov,mp4", Fraction(4, 1), 2048,
-            (MediaStream(0, "video", "h264", Fraction(4, 1), 1280, 720),),
+            (
+                MediaStream(0, "video", "h264", Fraction(4, 1), 1280, 720),
+                MediaStream(1, "audio", "aac", Fraction(4, 1), sample_rate=48000, channels=2),
+            ),
         )
         plan = prepare_render_plan(project, probe=probe)
         probe.probe.assert_called_once_with("/tmp/source.mp4")
@@ -36,6 +39,9 @@ class RenderServiceTests(unittest.TestCase):
         self.assertEqual(plan.inputs[0].frame_rate_num, 30)
         self.assertEqual(plan.inputs[0].width, 1280)
         self.assertEqual(plan.inputs[0].height, 720)
+        self.assertEqual(plan.inputs[0].audio_codec, "aac")
+        self.assertEqual(len(plan.audio_layers), 1)
+        self.assertEqual(plan.audio_layers[0].clips, plan.video_layers[0].clips)
 
     def test_clip_beyond_source_duration_is_rejected(self):
         project = self.make_project(clip_duration=180)
