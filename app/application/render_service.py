@@ -3,7 +3,7 @@ from dataclasses import replace
 from fractions import Fraction
 
 from app.application.render_plan import RenderPlan, build_render_plan
-from app.domain.errors import UnsupportedOperationError, ValidationError
+from app.domain.errors import ValidationError
 from app.domain.media import AssetKind, AssetAvailability
 from app.domain.project import Project
 from app.engine.ffmpeg.probe import FFprobeAdapter, MediaInfo
@@ -19,11 +19,11 @@ def prepare_render_plan(
     *,
     probe: FFprobeAdapter | None = None,
 ) -> RenderPlan:
-    """Probe only enabled timeline assets, enrich metadata, and build a plan.
+    """Probe enabled assets and build a render plan.
 
-    Still images are rejected explicitly until input-loop orchestration is
-    implemented. Clip/source bounds are validated by the Project aggregate
-    after media durations are converted into project-timebase frames.
+    Raster images are validated as video streams but deliberately have no
+    source duration: the executor loops each still for its timeline clip.
+    Video/audio assets retain strict duration and stream validation.
     """
     if not isinstance(project, Project):
         raise TypeError("project must be a Project")
@@ -42,14 +42,33 @@ def prepare_render_plan(
         if asset.id not in referenced_ids:
             enriched.append(asset)
             continue
-        if asset.kind is AssetKind.IMAGE:
-            raise UnsupportedOperationError(
-                "Still-image export is not supported yet. Remove image clips before exporting."
-            )
+
         info: MediaInfo = adapter.probe(asset.uri)
+        stream_kinds = {stream.kind for stream in info.streams}
+        video_stream = next((s for s in info.streams if s.kind == "video"), None)
+        audio_stream = next((s for s in info.streams if s.kind == "audio"), None)
+
+        if asset.kind is AssetKind.IMAGE:
+            if video_stream is None:
+                raise ValidationError(f"Image has no decodable video stream: {asset.uri}")
+            if not video_stream.width or not video_stream.height:
+                raise ValidationError(f"Image dimensions could not be determined: {asset.uri}")
+            enriched.append(replace(
+                asset,
+                availability=AssetAvailability.ONLINE,
+                duration_frames=None,
+                frame_rate_num=None,
+                frame_rate_den=None,
+                width=video_stream.width,
+                height=video_stream.height,
+                video_codec=video_stream.codec,
+                audio_codec=None,
+                size_bytes=info.size_bytes,
+            ))
+            continue
+
         if info.duration_seconds is None or info.duration_seconds <= 0:
             raise ValidationError(f"FFprobe could not determine media duration: {asset.uri}")
-        stream_kinds = {stream.kind for stream in info.streams}
         if asset.kind is AssetKind.VIDEO and "video" not in stream_kinds:
             raise ValidationError(f"Media has no video stream: {asset.uri}")
         if asset.kind is AssetKind.AUDIO and "audio" not in stream_kinds:
@@ -63,8 +82,6 @@ def prepare_render_plan(
         if duration_frames <= 0:
             raise ValidationError(f"Media duration is shorter than one project frame: {asset.uri}")
 
-        video_stream = next((s for s in info.streams if s.kind == "video"), None)
-        audio_stream = next((s for s in info.streams if s.kind == "audio"), None)
         enriched.append(replace(
             asset,
             availability=AssetAvailability.ONLINE,
