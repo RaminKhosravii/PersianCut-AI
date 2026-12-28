@@ -1,4 +1,5 @@
-"""End-to-end RenderExecutor integration test using real local FFmpeg binaries."""
+"""End-to-end RenderExecutor integration tests using real local FFmpeg binaries."""
+import json
 import shutil
 import subprocess
 import tempfile
@@ -87,10 +88,62 @@ class RenderExecutorIntegrationTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=30, check=False, shell=False,
             )
             self.assertEqual(metadata.returncode, 0, msg=metadata.stderr[-4000:])
-            import json
             payload = json.loads(metadata.stdout)
             streams = {item["codec_type"] for item in payload.get("streams", [])}
             self.assertEqual(streams, {"video", "audio"})
+            video_stream = next(item for item in payload["streams"] if item["codec_type"] == "video")
+            self.assertEqual((video_stream["width"], video_stream["height"]), (320, 240))
+            self.assertAlmostEqual(float(payload["format"]["duration"]), 2.0, delta=0.15)
+
+    def test_renders_still_image_for_its_timeline_duration(self):
+        binaries = discover_ffmpeg()
+        with tempfile.TemporaryDirectory(prefix="persiancut-still-e2e-") as directory:
+            root = Path(directory)
+            image_path = root / "still.png"
+            output_path = root / "still-render.mkv"
+            generated = subprocess.run(
+                [
+                    binaries.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=red:s=160x120",
+                    "-frames:v", "1", str(image_path),
+                ],
+                capture_output=True, text=True, timeout=30, check=False, shell=False,
+            )
+            self.assertEqual(generated.returncode, 0, msg=generated.stderr[-4000:])
+            self.assertTrue(image_path.is_file())
+
+            asset_id = str(uuid4())
+            image_input = RenderInput(
+                asset_id, str(image_path), AssetKind.IMAGE, None, None, None,
+                160, 120, "png", None, image_path.stat().st_size,
+            )
+            image_layer = RenderLayer(
+                str(uuid4()), 0, TrackKind.VIDEO, False, False,
+                (RenderClip(str(uuid4()), asset_id, 15, 45, 0),),
+            )
+            plan = RenderPlan(
+                1, str(uuid4()),
+                ProjectProfile(
+                    width=320, height=240, frame_rate_num=30, frame_rate_den=1,
+                    video_codec="libx264", video_preset="ultrafast", video_crf=28,
+                ),
+                (image_input,), (image_layer,), (), (), 60,
+            )
+
+            result = RenderExecutor(binaries=binaries).execute(plan, output_path)
+            self.assertTrue(output_path.is_file())
+            self.assertGreater(result.size_bytes, 0)
+            self.assertAlmostEqual(float(result.duration_seconds), 2.0, delta=0.001)
+
+            metadata = subprocess.run(
+                [
+                    binaries.ffprobe, "-v", "error", "-show_format", "-show_streams",
+                    "-of", "json", str(output_path),
+                ],
+                capture_output=True, text=True, timeout=30, check=False, shell=False,
+            )
+            self.assertEqual(metadata.returncode, 0, msg=metadata.stderr[-4000:])
+            payload = json.loads(metadata.stdout)
             video_stream = next(item for item in payload["streams"] if item["codec_type"] == "video")
             self.assertEqual((video_stream["width"], video_stream["height"]), (320, 240))
             self.assertAlmostEqual(float(payload["format"]["duration"]), 2.0, delta=0.15)
