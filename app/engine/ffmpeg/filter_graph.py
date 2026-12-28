@@ -64,8 +64,9 @@ def _ordered_clips(layers: tuple[RenderLayer, ...], *, kind: TrackKind):
 class FFmpegFilterGraphBuilder:
     """Compile supported video/audio clips into a deterministic filter graph.
 
-    MVP constraints are explicit: still-image looping, subtitles, clip opacity,
-    transitions, playback-rate changes, and per-clip audio gain are unsupported.
+    Still images are supported as looped video inputs by RenderExecutor.
+    Subtitles, clip opacity, transitions, playback-rate changes, and per-clip
+    audio gain remain unsupported in this MVP.
     """
 
     def build(self, plan: RenderPlan) -> FilterGraph:
@@ -90,12 +91,8 @@ class FFmpegFilterGraphBuilder:
 
         for _layer, clip in video_clips:
             source = input_by_id[clip.asset_id]
-            if source.kind is AssetKind.IMAGE:
-                raise UnsupportedOperationError(
-                    "Still-image inputs require input-loop orchestration and are not supported by this graph builder"
-                )
-            if source.kind is not AssetKind.VIDEO:
-                raise ValidationError("Video clips must reference video inputs")
+            if source.kind not in (AssetKind.VIDEO, AssetKind.IMAGE):
+                raise ValidationError("Video clips must reference video or image inputs")
         for _layer, clip in audio_clips:
             source = input_by_id[clip.asset_id]
             if source.kind is not AssetKind.AUDIO and not (
@@ -148,8 +145,6 @@ class FFmpegFilterGraphBuilder:
             current = "vbase"
             source_positions: dict[str, int] = {}
             for index, (_layer, clip) in enumerate(video_clips):
-                # Clip frame positions use the project Timebase. Native source
-                # timestamps (including VFR) need a richer source-time mapping.
                 source_start = _seconds(clip.source_in_frame, fps_num, fps_den)
                 clip_duration = _seconds(clip.duration_frames, fps_num, fps_den)
                 start = _seconds(clip.start_frame, fps_num, fps_den)
@@ -186,7 +181,6 @@ class FFmpegFilterGraphBuilder:
             source_positions: dict[str, int] = {}
             clip_labels: list[str] = []
             for index, (_layer, clip) in enumerate(audio_clips):
-                # The domain model expresses source_in_frame in project frames.
                 source_start = _seconds(clip.source_in_frame, fps_num, fps_den)
                 clip_duration = _seconds(clip.duration_frames, fps_num, fps_den)
                 delay_samples = _sample_count(
