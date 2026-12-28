@@ -9,6 +9,8 @@ to the FFmpeg filter-graph builder, process runner, and FFprobe validation.
 - Rejects remote URI schemes instead of silently treating them as local paths.
 - Opens plan inputs in deterministic order and maps only the graph's declared
   video/audio output labels.
+- Loops still-image inputs at the project frame rate, allowing image clips to
+  occupy their full timeline duration without relying on image metadata duration.
 - Preserves embedded audio from video clips as a deterministic derived audio
   layer, without opening the same source file a second time. Muting/hiding the
   source video track also mutes/hides its derived audio.
@@ -25,13 +27,13 @@ to the FFmpeg filter-graph builder, process runner, and FFprobe validation.
 
 - Only local media paths are supported; network URLs need a separate, explicit
   input/download policy.
+- Raster image formats must be decodable by the installed FFmpeg image2 demuxer.
 - The output directory must already exist.
 - Publication requires same-volume hard-link support.
-- This executor is not yet connected to the Qt Export action or a background
-  job controller. UI threading, render queue persistence, and recovery after
-  application shutdown remain separate work.
-- Source-native variable-frame-rate timestamp mapping and still-image input
-  looping remain limitations of the current filter-graph MVP.
+- UI threading, render queue persistence, and recovery after application
+  shutdown remain separate work.
+- Source-native variable-frame-rate timestamp mapping, subtitles, clip opacity,
+  transitions, and playback-rate changes remain unsupported.
 
 ## Tests
 
@@ -43,6 +45,5 @@ python -m unittest discover -s tests -v
 python -m unittest discover -s tests -v
 ```
 
-The executor unit tests use injected runner/probe adapters, so they do not need
-FFmpeg installed. The real filter-graph integration test remains separately
-skipped when FFmpeg/FFprobe are unavailable.
+The integration suite requires FFmpeg and FFprobe and exercises real video,
+audio, and still-image renders. CI installs FFmpeg before running the suite.

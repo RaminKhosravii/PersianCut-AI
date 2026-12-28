@@ -18,6 +18,7 @@ from urllib.request import url2pathname
 
 from app.application.render_plan import RenderPlan
 from app.domain.errors import UnsupportedOperationError, ValidationError
+from app.domain.media import AssetKind
 from app.engine.ffmpeg.discovery import FFmpegBinaries
 from app.engine.ffmpeg.filter_graph import FFmpegFilterGraphBuilder
 from app.engine.ffmpeg.probe import FFprobeAdapter, MediaInfo
@@ -45,7 +46,6 @@ def _local_input_path(uri: str) -> Path:
             raw_path = f"//{parsed.netloc}{raw_path}"
         path = Path(raw_path)
     elif len(parsed.scheme) == 1 and len(uri) > 2 and uri[1] == ":":
-        # urlsplit interprets a Windows drive letter as a URI scheme.
         path = Path(uri)
     elif parsed.scheme:
         raise UnsupportedOperationError(
@@ -114,8 +114,14 @@ class RenderExecutor:
 
         input_paths = [_local_input_path(item.uri) for item in plan.inputs]
         arguments: list[str] = ["-nostdin"]
-        for path in input_paths:
-            arguments.extend(("-i", str(path)))
+        fps = f"{plan.profile.frame_rate_num}/{plan.profile.frame_rate_den}"
+        for media_input, path in zip(plan.inputs, input_paths):
+            if media_input.kind is AssetKind.IMAGE:
+                # Image2 inputs are looped at the project frame rate so each
+                # still remains available for the full timeline clip duration.
+                arguments.extend(("-loop", "1", "-framerate", fps, "-i", str(path)))
+            else:
+                arguments.extend(("-i", str(path)))
         arguments.extend(("-filter_complex", graph.filter_complex))
         if graph.video_output_label is not None:
             arguments.extend(("-map", f"[{graph.video_output_label}]"))
@@ -145,13 +151,13 @@ class RenderExecutor:
         temporary_path = Path(temporary_name)
         started = time.monotonic()
         try:
-            # -y is safe here: this randomly named temporary file was created
-            # exclusively by this executor, never supplied by the user.
             arguments.extend(("-y", str(temporary_path)))
             run_result = self._runner.run(
                 arguments,
-                duration_seconds=float(Fraction(plan.duration_frames * plan.profile.frame_rate_den,
-                                                plan.profile.frame_rate_num)),
+                duration_seconds=float(Fraction(
+                    plan.duration_frames * plan.profile.frame_rate_den,
+                    plan.profile.frame_rate_num,
+                )),
                 cancel_event=cancel_event,
                 progress_callback=progress_callback,
                 log_callback=log_callback,
@@ -160,12 +166,14 @@ class RenderExecutor:
                 raise RuntimeError("FFmpeg completed without producing a non-empty output file")
 
             media_info = self._probe.probe(temporary_path)
-            self._validate_output(plan, graph.video_output_label is not None,
-                                  graph.audio_output_label is not None, media_info)
+            self._validate_output(
+                plan,
+                graph.video_output_label is not None,
+                graph.audio_output_label is not None,
+                media_info,
+            )
 
             size_bytes = temporary_path.stat().st_size
-            # os.link is atomic and refuses to replace an existing destination.
-            # Both files are in the same directory, so they are on one volume.
             os.link(temporary_path, destination)
             temporary_path.unlink()
             return RenderExecutionResult(
@@ -180,8 +188,6 @@ class RenderExecutor:
             try:
                 temporary_path.unlink(missing_ok=True)
             except OSError:
-                # Preserve the primary render/validation exception. A stale
-                # uniquely named temp file can be removed by normal cleanup.
                 pass
 
     @staticmethod
