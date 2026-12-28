@@ -157,11 +157,19 @@ class FilterGraphBuilderTests(unittest.TestCase):
         with self.assertRaises(UnsupportedOperationError):
             self.builder.build(make_plan([source], audio=[layer], duration=30))
 
-    def test_image_input_fails_closed_until_looping_is_supported(self):
-        source = make_input(AssetKind.IMAGE)
-        layer = make_layer(TrackKind.VIDEO, source.asset_id, [make_clip(source.asset_id)])
-        with self.assertRaises(UnsupportedOperationError):
-            self.builder.build(make_plan([source], video=[layer], duration=30))
+    def test_image_input_is_compiled_as_a_video_source(self):
+        source = RenderInput(
+            asset_id=str(uuid4()), uri="still.png", kind=AssetKind.IMAGE,
+            duration_frames=None, frame_rate_num=None, frame_rate_den=None,
+            width=640, height=480, video_codec="png", audio_codec=None, size_bytes=2048,
+        )
+        clip = make_clip(source.asset_id, start=15, duration=45)
+        layer = make_layer(TrackKind.VIDEO, source.asset_id, [clip])
+        result = self.builder.build(make_plan([source], video=[layer], duration=60))
+        self.assertIn("[0:v:0]null[vsrc0_0]", result.filter_complex)
+        self.assertIn("trim=start=0:duration=1.5", result.filter_complex)
+        self.assertEqual(result.video_output_label, "vout")
+        self.assertIsNone(result.audio_output_label)
 
     def test_invalid_pixel_format_is_rejected(self):
         source = make_input(AssetKind.VIDEO)
