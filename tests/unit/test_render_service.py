@@ -5,7 +5,7 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 from app.application.render_service import prepare_render_plan
-from app.domain.errors import UnsupportedOperationError, ValidationError
+from app.domain.errors import ValidationError
 from app.domain.media import AssetKind, MediaAsset
 from app.domain.project import Project, ProjectProfile
 from app.domain.timeline import Clip, Track, TrackKind
@@ -15,7 +15,8 @@ from app.engine.ffmpeg.probe import MediaInfo, MediaStream
 class RenderServiceTests(unittest.TestCase):
     def make_project(self, kind=AssetKind.VIDEO, *, clip_duration=60):
         project_id, asset_id, track_id, clip_id = (str(uuid4()) for _ in range(4))
-        asset = MediaAsset(asset_id, "/tmp/source.mp4", kind)
+        extension = ".png" if kind is AssetKind.IMAGE else ".mp4"
+        asset = MediaAsset(asset_id, f"/tmp/source{extension}", kind)
         track_kind = TrackKind.AUDIO if kind is AssetKind.AUDIO else TrackKind.VIDEO
         clip = Clip(clip_id, asset_id, 0, clip_duration)
         track = Track(track_id, "Track 1", track_kind, 0, (clip,))
@@ -60,10 +61,29 @@ class RenderServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "exceeds source duration"):
             prepare_render_plan(project, probe=probe)
 
-    def test_still_images_are_rejected_with_actionable_error(self):
+    def test_image_assets_are_probed_without_requiring_a_duration(self):
+        project = self.make_project(AssetKind.IMAGE, clip_duration=90)
+        probe = Mock()
+        probe.probe.return_value = MediaInfo(
+            "/tmp/source.png", "png_pipe", None, 512,
+            (MediaStream(0, "video", "png", None, 640, 480),),
+        )
+        plan = prepare_render_plan(project, probe=probe)
+        probe.probe.assert_called_once_with("/tmp/source.png")
+        self.assertEqual(plan.duration_frames, 90)
+        self.assertIsNone(plan.inputs[0].duration_frames)
+        self.assertEqual((plan.inputs[0].width, plan.inputs[0].height), (640, 480))
+        self.assertEqual(plan.inputs[0].kind, AssetKind.IMAGE)
+
+    def test_image_without_decodable_video_stream_is_rejected(self):
         project = self.make_project(AssetKind.IMAGE)
-        with self.assertRaises(UnsupportedOperationError):
-            prepare_render_plan(project, probe=Mock())
+        probe = Mock()
+        probe.probe.return_value = MediaInfo(
+            "/tmp/source.png", "png_pipe", None, 512,
+            (MediaStream(0, "audio", "aac", None),),
+        )
+        with self.assertRaisesRegex(ValidationError, "Image has no decodable video stream"):
+            prepare_render_plan(project, probe=probe)
 
     def test_video_without_video_stream_is_rejected(self):
         project = self.make_project()
